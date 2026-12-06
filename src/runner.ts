@@ -14,12 +14,19 @@ import { judgeItem, type JudgeResult } from './judge.js';
 import { loadInputArtifact } from './inputs.js';
 import { mapPool } from './pool.js';
 import {
+  IMPORT_ADAPTERS,
+  IMPORT_TRUST_DERIVATIONS,
+  loadImportedResults,
+  type ImportedCase,
+} from './imported-results.js';
+import {
   aggregate,
   buildDecisionStatement,
   compareOutcome,
   explainDecision,
   majorityVerdict,
   singleReportSchema,
+  type ImportedEvidence,
   type ItemResult,
   type SingleReport,
 } from './report.js';
@@ -41,17 +48,63 @@ type CandidateExecution =
   | { success: CandidateSuccess }
   | { failure: ItemResult };
 
-async function executeCandidate(config: SingleConfig, item: InputItem): Promise<CandidateExecution> {
-  const base: Pick<ItemResult, 'id' | 'input' | 'baseline_label' | 'baseline_output'> = {
+function itemBase(item: InputItem): Pick<ItemResult, 'id' | 'input' | 'baseline_label' | 'baseline_output'> {
+  return {
     id: item.id,
     input: item.input,
     ...(item.baseline_label !== undefined ? { baseline_label: item.baseline_label } : {}),
     ...(item.baseline_output !== undefined ? { baseline_output: item.baseline_output } : {}),
   };
+}
+
+/**
+ * One declared item from its imported platform case (ADR-0006). There is no
+ * attempt ledger: Dailies made no calls. A case the platform reported as an
+ * error is an incomplete judge-stage result, an integrity failure that keeps
+ * the decision inconclusive, because Dailies cannot attribute it.
+ */
+function importedItem(item: InputItem, imported: ImportedCase): ItemResult {
+  const base = itemBase(item);
+  if (imported.verdict.status === 'error') {
+    return {
+      ...base,
+      candidate_output: imported.output,
+      error: imported.verdict.message,
+      outcome: 'error',
+      errorStage: 'judge',
+      errorKind: 'incomplete',
+      pass: false,
+      comparison: 'unpaired',
+      regression: false,
+      attempts: {},
+    };
+  }
+  const { score, pass, reason } = imported.verdict;
+  const outcome = pass ? 'pass' : 'fail';
+  const comparison = compareOutcome(item.baseline_label, outcome);
+  return {
+    ...base,
+    candidate_output: imported.output,
+    judge: { score, pass, ...(reason === undefined ? {} : { reason }) },
+    outcome,
+    pass,
+    comparison,
+    regression: comparison === 'regression',
+    trustClass: 'self_reported',
+    attempts: {},
+  };
+}
+
+async function executeCandidate(config: SingleConfig, item: InputItem): Promise<CandidateExecution> {
+  const base = itemBase(item);
+  const candidate = config.candidate;
+  if (candidate.type === 'imported') {
+    throw new Error('an imported candidate is never executed');
+  }
 
   try {
     const result = await runWithRetry(
-      () => runCandidate(config.candidate, item.input, config.timeoutMs),
+      () => runCandidate(candidate, item.input, config.timeoutMs),
       { maxAttempts: config.retry?.maxAttempts ?? DEFAULT_MAX_ATTEMPTS },
     );
     return {
@@ -296,12 +349,33 @@ export async function runShadow(rawConfig: SingleConfig, options: RunShadowOptio
     }
   }
 
+  let importedEvidence: ImportedEvidence | undefined;
+  let importedItems: ItemResult[] | undefined;
+  if (config.judge.type === 'imported') {
+    const judge = config.judge;
+    const imported = await loadImportedResults(judge, inputs);
+    importedItems = inputs.map((item) => importedItem(item, imported.byItemId.get(item.id)!));
+    importedEvidence = {
+      kind: judge.kind,
+      adapter: IMPORT_ADAPTERS[judge.kind],
+      path: judge.path,
+      digest: imported.digest,
+      byteLength: imported.byteLength,
+      caseKey: judge.caseKey,
+      ...(judge.select === undefined ? {} : { select: judge.select }),
+      outcome: judge.outcome,
+      casesInFile: imported.caseCount,
+      candidateExecution: 'producer_asserted',
+    };
+  }
+
   // Candidate execution is deliberately a separate phase. A Rubrist judge must
   // receive all successful traces in one release-evidence batch, while failed
-  // required candidates remain Dailies-owned blocking results.
-  const candidateExecutions = await mapPool(inputs, config.concurrency, (item) =>
-    executeCandidate(config, item),
-  );
+  // required candidates remain Dailies-owned blocking results. An imported
+  // run executes nothing.
+  const candidateExecutions = importedItems !== undefined
+    ? []
+    : await mapPool(inputs, config.concurrency, (item) => executeCandidate(config, item));
 
   let evidence: {
     provider: 'rubrist';
@@ -312,7 +386,9 @@ export async function runShadow(rawConfig: SingleConfig, options: RunShadowOptio
     receipt?: RubristReceipt;
   } | undefined;
   let items: ItemResult[];
-  if (config.judge.type === 'rubrist') {
+  if (importedItems !== undefined) {
+    items = importedItems;
+  } else if (config.judge.type === 'rubrist') {
     const successful = candidateExecutions.flatMap((execution) =>
       'success' in execution ? [execution.success] : [],
     );
@@ -385,7 +461,9 @@ export async function runShadow(rawConfig: SingleConfig, options: RunShadowOptio
     ? { class: 'deterministic' as const, derivation: 'exact_match_v1' as const }
     : config.judge.type === 'rubrist'
       ? { class: 'verified' as const, derivation: 'rubrist_receipt_v1' as const }
-      : { class: 'self_reported' as const, derivation: 'http_judge_v1' as const };
+      : config.judge.type === 'imported'
+        ? { class: 'self_reported' as const, derivation: IMPORT_TRUST_DERIVATIONS[config.judge.kind] }
+        : { class: 'self_reported' as const, derivation: 'http_judge_v1' as const };
   const policyAdmissible = config.trustPolicy.admissibleClasses.includes(trustPath.class);
   const trust = totals.evaluated > 0
     ? { status: 'complete' as const, ...trustPath, admissible: policyAdmissible }
@@ -447,6 +525,7 @@ export async function runShadow(rawConfig: SingleConfig, options: RunShadowOptio
     ),
     decisionBasis: explanation.basis,
     ...(evidence === undefined ? {} : { evidence }),
+    ...(importedEvidence === undefined ? {} : { importedEvidence }),
     items,
   };
   // Validate the report against its versioned schema before anyone consumes it.

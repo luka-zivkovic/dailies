@@ -1,0 +1,183 @@
+{
+  "testFile": "test_refunds.py",
+  "testCases": [
+    {
+      "name": "test_case_0",
+      "input": "Can I return a sale item after 30 days?",
+      "actualOutput": "Sale items can be returned within 30 days of delivery; after that we can offer store credit only.",
+      "flaky": false,
+      "success": true,
+      "metricsData": [
+        {
+          "name": "Answer Relevancy",
+          "threshold": 0.7,
+          "success": true,
+          "score": 0.92,
+          "reason": "The answer addresses the question directly.",
+          "strictMode": false,
+          "flaky": false,
+          "evaluationModel": "support-judge",
+          "evaluationCost": 0
+        }
+      ],
+      "runDuration": 1.4,
+      "evaluationCost": 0,
+      "order": 0,
+      "metadata": {
+        "id": "refund-001"
+      }
+    },
+    {
+      "name": "test_case_1",
+      "input": "My order arrived damaged. What should I do?",
+      "actualOutput": "Sorry about that. Reply with a photo of the damage and we will send a replacement or a full refund.",
+      "flaky": false,
+      "success": true,
+      "metricsData": [
+        {
+          "name": "Answer Relevancy",
+          "threshold": 0.7,
+          "success": true,
+          "score": 0.88,
+          "reason": "The answer addresses the question directly.",
+          "strictMode": false,
+          "flaky": false,
+          "evaluationModel": "support-judge",
+          "evaluationCost": 0
+        }
+      ],
+      "runDuration": 1.4,
+      "evaluationCost": 0,
+      "order": 1,
+      "metadata": {
+        "id": "refund-002"
+      }
+    },
+    {
+      "name": "test_case_2",
+      "input": "Do you refund the shipping cost?",
+      "actualOutput": "Yes. When the return is our error, the original shipping cost is refunded with the item.",
+      "flaky": false,
+      "success": true,
+      "metricsData": [
+        {
+          "name": "Answer Relevancy",
+          "threshold": 0.7,
+          "success": true,
+          "score": 0.81,
+          "reason": "The answer addresses the question directly.",
+          "strictMode": false,
+          "flaky": false,
+          "evaluationModel": "support-judge",
+          "evaluationCost": 0
+        }
+      ],
+      "runDuration": 1.4,
+      "evaluationCost": 0,
+      "order": 2,
+      "metadata": {
+        "id": "refund-003"
+      }
+    },
+    {
+      "name": "test_case_3",
+      "input": "How long does a refund take to arrive?",
+      "actualOutput": "Refunds usually arrive within 10 business days.",
+      "flaky": false,
+      "success": true,
+      "metricsData": [
+        {
+          "name": "Answer Relevancy",
+          "threshold": 0.7,
+          "success": true,
+          "score": 0.77,
+          "reason": "The answer addresses the question directly.",
+          "strictMode": false,
+          "flaky": false,
+          "evaluationModel": "support-judge",
+          "evaluationCost": 0
+        }
+      ],
+      "runDuration": 1.4,
+      "evaluationCost": 0,
+      "order": 3,
+      "metadata": {
+        "id": "refund-004"
+      }
+    },
+    {
+      "name": "test_case_4",
+      "input": "Can I exchange an item instead of getting a refund?",
+      "actualOutput": "Exchanges are not possible.",
+      "flaky": false,
+      "success": false,
+      "metricsData": [
+        {
+          "name": "Answer Relevancy",
+          "threshold": 0.7,
+          "success": false,
+          "score": 0.41,
+          "reason": "The answer does not address the alternative the customer asked about.",
+          "strictMode": false,
+          "flaky": false,
+          "evaluationModel": "support-judge",
+          "evaluationCost": 0
+        }
+      ],
+      "runDuration": 1.4,
+      "evaluationCost": 0,
+      "order": 4,
+      "metadata": {
+        "id": "refund-005"
+      }
+    },
+    {
+      "name": "test_case_5",
+      "input": "I lost my receipt. Can I still return the item?",
+      "actualOutput": "Yes. We can find the order from your email address or the card used to pay.",
+      "flaky": false,
+      "success": true,
+      "metricsData": [
+        {
+          "name": "Answer Relevancy",
+          "threshold": 0.7,
+          "success": true,
+          "score": 0.86,
+          "reason": "The answer addresses the question directly.",
+          "strictMode": false,
+          "flaky": false,
+          "evaluationModel": "support-judge",
+          "evaluationCost": 0
+        }
+      ],
+      "runDuration": 1.4,
+      "evaluationCost": 0,
+      "order": 5,
+      "metadata": {
+        "id": "refund-006"
+      }
+    }
+  ],
+  "conversationalTestCases": [],
+  "metricsScores": [
+    {
+      "metric": "Answer Relevancy",
+      "scores": [
+        0.92,
+        0.88,
+        0.81,
+        0.77,
+        0.41,
+        0.86
+      ],
+      "passes": 5,
+      "fails": 1,
+      "errors": 0
+    }
+  ],
+  "testPassed": 5,
+  "testFailed": 1,
+  "runDuration": 8.4,
+  "evaluationCost": 0,
+  "official": false
+}

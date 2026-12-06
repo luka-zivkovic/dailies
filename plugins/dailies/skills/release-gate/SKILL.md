@@ -35,7 +35,8 @@ Every result carries a trust class, and the report keeps them distinct:
   Dailies checked its pinned identity, coverage, and digests. Admissible.
 - **deterministic** — a reproducible check such as the built-in exact-match
   judge. Anyone can rerun it and get the same answer. Admissible.
-- **self_reported** — a generic HTTP judge asserted the result and nothing
+- **self_reported** — a generic HTTP judge, or an imported Promptfoo,
+  DeepEval, or Braintrust result file, asserted the result and nothing
   verified it. Not admissible on its own; the customer policy must record an
   explicit override with a reason before it can count, and the override
   admits the evidence without upgrading its trust class.
@@ -47,6 +48,15 @@ shapes in
 [docs/http-contracts.md](https://github.com/luka-zivkovic/dailies/blob/main/docs/http-contracts.md);
 it includes a minimal judge to start from and says which failures block and
 which leave the run inconclusive.
+
+If the user already has a Promptfoo, DeepEval, or Braintrust result file,
+Dailies can gate on it directly: set `candidate.type` and `judge.type` to
+`imported` as shown in
+[docs/imported-results.md](https://github.com/luka-zivkovic/dailies/blob/main/docs/imported-results.md).
+Every case must map one to one onto the corpus by an exact key. Tell the user
+to check their file against the documented field mapping for their platform
+version first, because the mappings were written from package sources rather
+than captured runs.
 
 ## 3. Run the evaluation
 

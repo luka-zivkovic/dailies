@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { rubristEvidenceOperationSchema } from './rubrist.js';
 import { rubristReceiptSchema, verifyRubristReceipt } from './rubrist-receipt.js';
 import {
+  IMPORT_KINDS,
+  importedOutcomeSchema,
   scopeConfigSchema,
   scopeKindSchema,
   timeWindowSchema,
@@ -29,6 +31,7 @@ import {
   type SuiteReport,
 } from './suite-report.js';
 import { declaredContract, SINGLE_REPORT_CONTRACT, SUITE_REPORT_CONTRACT } from './contracts.js';
+import { IMPORT_ADAPTERS, IMPORT_TRUST_DERIVATIONS } from './imported-results.js';
 
 /**
  * An abstention is a Rubrist evaluator's completed outcome that neither passes
@@ -79,9 +82,13 @@ const itemResultFields = {
   comparison: comparisonSchema,
   /** Compatibility projection; true iff comparison is regression. */
   regression: z.boolean(),
-  /** Ordered, timestamp-free operation attempts for deterministic retry auditing. */
+  /**
+   * Ordered, timestamp-free operation attempts for deterministic retry
+   * auditing. An imported run has no candidate or judge ledger: Dailies made
+   * no calls (ADR-0006).
+   */
   attempts: z.object({
-    candidate: attemptLedgerSchema,
+    candidate: attemptLedgerSchema.optional(),
     judge: attemptLedgerSchema.optional(),
   }).strict(),
   /**
@@ -109,7 +116,7 @@ function refineItemResult(
   if (item.regression !== (item.comparison === 'regression')) {
     ctx.addIssue({ code: 'custom', message: 'regression must agree with comparison' });
   }
-  const candidateFinal = item.attempts.candidate.at(-1);
+  const candidateFinal = item.attempts.candidate?.at(-1);
   const judgeFinal = item.attempts.judge?.at(-1);
   if (item.outcome === 'error') {
     if (item.error === undefined || item.errorStage === undefined || item.errorKind === undefined) {
@@ -146,7 +153,7 @@ function refineItemResult(
       ctx.addIssue({ code: 'custom', message: 'judge failures require candidate_output' });
     }
     if (item.errorStage === 'judge' && (
-      candidateFinal?.outcome !== 'success' ||
+      (item.attempts.candidate !== undefined && candidateFinal?.outcome !== 'success') ||
       (judgeFinal !== undefined && judgeFinal.outcome !== 'error')
     )) {
       ctx.addIssue({ code: 'custom', message: 'judge failure requires candidate success and any judge ledger to end failed' });
@@ -179,7 +186,7 @@ function refineItemResult(
     ctx.addIssue({ code: 'custom', message: 'judge pass must agree with item outcome' });
   }
   if (
-    candidateFinal?.outcome !== 'success' ||
+    (item.attempts.candidate !== undefined && candidateFinal?.outcome !== 'success') ||
     (judgeFinal !== undefined && judgeFinal.outcome !== 'success')
   ) {
     ctx.addIssue({ code: 'custom', message: 'completed items require candidate success and any judge ledger to end successful' });
@@ -305,7 +312,7 @@ function refineSingleCriterionEvidence(report: SingleCriterionReportCore, ctx: z
         message: 'Rubrist items cannot fabricate per-item judge attempts; use evidence.operations',
       });
     }
-  } else if (itemsNeedingJudgeEvidence.some(
+  } else if (report.judgeType !== 'imported' && itemsNeedingJudgeEvidence.some(
     (item) => item.attempts.judge === undefined && (item.outcome === 'error' || item.votes === undefined),
   )) {
     ctx.addIssue({
@@ -315,7 +322,7 @@ function refineSingleCriterionEvidence(report: SingleCriterionReportCore, ctx: z
     });
   }
   const submittedItems = report.items.filter(
-    (item) => item.attempts.candidate.at(-1)?.outcome === 'success',
+    (item) => item.attempts.candidate?.at(-1)?.outcome === 'success',
   );
   if (report.judgeType !== 'rubrist') {
     if (evidence !== undefined) {
@@ -588,7 +595,34 @@ const trustDerivationSchema = z.enum([
   'exact_match_v1',
   'rubrist_receipt_v1',
   'http_judge_v1',
+  ...Object.values(IMPORT_TRUST_DERIVATIONS),
 ]);
+
+type TrustDerivation = z.infer<typeof trustDerivationSchema>;
+
+/**
+ * What an imported run read (ADR-0006). Dailies attests only to these bytes;
+ * the candidate ran inside the platform and its outputs are producer-asserted.
+ */
+export const importedEvidenceSchema = z.object({
+  kind: z.enum(IMPORT_KINDS),
+  adapter: z.enum(Object.values(IMPORT_ADAPTERS) as [string, ...string[]]),
+  /** The result file as configured. */
+  path: z.string().min(1),
+  digest: z.string().regex(/^sha256:[0-9a-f]{64}$/),
+  byteLength: z.number().int().nonnegative(),
+  caseKey: z.string().min(1),
+  select: z.object({
+    provider: z.string().min(1).optional(),
+    prompt: z.string().min(1).optional(),
+  }).strict().optional(),
+  outcome: importedOutcomeSchema,
+  /** Platform cases in the file after `select`; each maps to exactly one item. */
+  casesInFile: z.number().int().nonnegative(),
+  candidateExecution: z.literal('producer_asserted'),
+}).strict();
+
+export type ImportedEvidence = z.infer<typeof importedEvidenceSchema>;
 
 const trustSummarySchema = z.discriminatedUnion('status', [z.object({
   status: z.literal('complete'),
@@ -671,6 +705,8 @@ const singleReportShapeSchema = z.object({
   contract: z.literal(SINGLE_REPORT_CONTRACT),
   schemaVersion: z.literal(1),
   ...commonReportFields,
+  judgeType: z.enum(['exact-match', 'http', 'rubrist', 'imported']),
+  importedEvidence: importedEvidenceSchema.optional(),
   scope: reportScopeSchema,
   trustPolicy: reportTrustPolicySchema,
   trust: trustSummarySchema,
@@ -680,10 +716,20 @@ const singleReportShapeSchema = z.object({
   items: z.array(itemResultSchema),
 }).strict();
 
-function expectedTrust(judgeType: 'exact-match' | 'http' | 'rubrist'): {
+function expectedTrust(
+  judgeType: 'exact-match' | 'http' | 'rubrist' | 'imported',
+  imported: ImportedEvidence | undefined,
+): {
   class: TrustClass;
-  derivation: 'exact_match_v1' | 'rubrist_receipt_v1' | 'http_judge_v1';
+  derivation: TrustDerivation;
 } {
+  if (judgeType === 'imported') {
+    // Never upgraded by Dailies' own digest of the file (ADR-0001, ADR-0006).
+    return {
+      class: 'self_reported',
+      derivation: imported === undefined ? 'http_judge_v1' : IMPORT_TRUST_DERIVATIONS[imported.kind],
+    };
+  }
   if (judgeType === 'exact-match') {
     return { class: 'deterministic', derivation: 'exact_match_v1' };
   }
@@ -693,10 +739,69 @@ function expectedTrust(judgeType: 'exact-match' | 'http' | 'rubrist'): {
   return { class: 'self_reported', derivation: 'http_judge_v1' };
 }
 
+/** The rules of an imported run (ADR-0006), and that only an imported run has its record. */
+function refineImportedEvidence(
+  report: z.infer<typeof singleReportShapeSchema>,
+  ctx: z.RefinementCtx,
+): void {
+  const imported = report.importedEvidence;
+  if (report.judgeType !== 'imported') {
+    if (imported !== undefined) {
+      ctx.addIssue({ code: 'custom', path: ['importedEvidence'], message: 'only an imported run records imported evidence' });
+    }
+    report.items.forEach((item, index) => {
+      if (item.attempts.candidate === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['items', index, 'attempts', 'candidate'],
+          message: 'a run that executed the candidate records its attempt ledger',
+        });
+      }
+    });
+    return;
+  }
+  if (imported === undefined) {
+    ctx.addIssue({ code: 'custom', path: ['importedEvidence'], message: 'an imported run must record what it imported' });
+    return;
+  }
+  if (imported.adapter !== IMPORT_ADAPTERS[imported.kind]) {
+    ctx.addIssue({ code: 'custom', path: ['importedEvidence', 'adapter'], message: `${imported.kind} is read by ${IMPORT_ADAPTERS[imported.kind]}` });
+  }
+  if (imported.casesInFile !== report.items.length) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['importedEvidence', 'casesInFile'],
+      message: 'every imported case maps to exactly one declared item',
+    });
+  }
+  const { outcome } = imported;
+  report.items.forEach((item, index) => {
+    const path = ['items', index];
+    if (item.attempts.candidate !== undefined || item.attempts.judge !== undefined || item.votes !== undefined) {
+      ctx.addIssue({ code: 'custom', path, message: 'an imported item cannot carry attempt ledgers or votes Dailies never made' });
+    }
+    if (item.outcome === 'error') {
+      if (item.errorStage !== 'judge' || item.errorKind !== 'incomplete') {
+        ctx.addIssue({ code: 'custom', path, message: 'a platform-reported error is recorded as an incomplete judge-stage error' });
+      }
+      return;
+    }
+    if (item.outcome === 'abstain') return;
+    if (
+      outcome.kind === 'score_threshold' &&
+      item.judge !== undefined &&
+      item.judge.pass !== (item.judge.score >= outcome.minScore)
+    ) {
+      ctx.addIssue({ code: 'custom', path, message: `an imported verdict must apply minScore ${outcome.minScore} to the score` });
+    }
+  });
+}
+
 export const singleReportSchema = singleReportShapeSchema.superRefine((report, ctx) => {
   refineSingleCriterionEvidence(report, ctx);
 
-  const expected = expectedTrust(report.judgeType);
+  const expected = expectedTrust(report.judgeType, report.importedEvidence);
+  refineImportedEvidence(report, ctx);
   const hasCompletedEvidence = report.totals.evaluated > 0;
   if (report.trust.derivation !== expected.derivation) {
     ctx.addIssue({
@@ -1294,6 +1399,11 @@ function renderDecisionBasis(basis: DecisionBasis, total: number): string[] {
   return lines;
 }
 
+function describeImportedOutcome(outcome: ImportedEvidence['outcome']): string {
+  if (outcome.kind === 'platform_pass') return "the platform's own pass/fail (its thresholds act as release policy)";
+  return `${outcome.metric ?? 'score'} ≥ ${outcome.minScore}`;
+}
+
 export function renderMarkdown(report: SingleReport): string {
   const { totals, thresholds } = report;
   const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
@@ -1310,6 +1420,13 @@ export function renderMarkdown(report: SingleReport): string {
     `- Decided by: ${explainReportDecision(report).reason}`,
     `- Scope: **${report.scope.kind}** (${report.scope.id})`,
     `- Exact input: \`${report.scope.inputArtifact.digest}\``,
+    ...(report.importedEvidence === undefined
+      ? []
+      : [
+          `- Imported results: ${report.importedEvidence.kind} \`${report.importedEvidence.digest}\` ` +
+          `(${report.importedEvidence.adapter}); outcome ${describeImportedOutcome(report.importedEvidence.outcome)}; ` +
+          'candidate outputs are producer-asserted, not executed by Dailies',
+        ]),
     trustLine,
     ...(overrideReason === undefined
       ? []

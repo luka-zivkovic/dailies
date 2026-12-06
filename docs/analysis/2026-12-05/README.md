@@ -74,3 +74,30 @@ stakes, not the moat.
 - **Not changed.** Other friction items (`--version`, the digest-mismatch
   hint, suite examples missing from the npm package, the suite "none" reason)
   are still open.
+
+## Status on 2026-12-06
+
+The synthesis above is left as written. On 2026-12-06 the founder accepted the
+recommended answers to the open ADRs, and the same branch implemented them.
+CURRENT on this branch:
+
+- **Items 2 to 4.** [ADR-0011](../../decisions/0011-statistical-decision-sufficiency.md)
+  and [ADR-0012](../../decisions/0012-availability-versus-integrity-failures.md)
+  are Accepted and implemented in the single format as
+  [`dailies/error-bounds/v1`](../../error-bounds-v1.md): error models,
+  availability gaps as bounded missing evidence, and a work order on every
+  bounded `inconclusive`. The suite format's precedence is unchanged (TARGET).
+- **Item 5.** [ADR-0013](../../decisions/0013-signed-decision-records.md) is
+  Accepted and implemented: `dailies sign` and `dailies verify` for single
+  and suite reports. A forged, internally consistent report still passes
+  `parseReportForInspection`. It now fails `dailies verify` against the keys a
+  team trusts. Signing attests who released on a report; it does not verify
+  the evidence inside it.
+- **Item 6.** [ADR-0006](../../decisions/0006-third-party-eval-result-intake.md)
+  is Accepted (option B) and implemented: Promptfoo, DeepEval, and Braintrust
+  result files as `self_reported` evidence
+  ([`../../imported-results.md`](../../imported-results.md)). The field
+  mappings come from package sources, not captured runs.
+- **Errata.** The "Not changed" friction items are fixed, and the dev-only
+  advisories are cleared (`npm audit`: 0). 0.5.0 is still prepared, not
+  published or tagged.

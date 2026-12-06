@@ -278,32 +278,54 @@ See the [bundled configuration](fixtures/dailies.config.json) and
 | Built-in exact match | `deterministic` | Reproducible baseline comparisons without an external judge. |
 | Verified Rubrist receipt | `verified` | Governed evaluator evidence with pinned identity, coverage, and digests. |
 | Generic HTTP judge | `self_reported` | Migration and custom integrations without a verifiable evidence envelope. Wire format: [docs/http-contracts.md](docs/http-contracts.md). |
+| Imported Promptfoo, DeepEval, or Braintrust results | `self_reported` | Gating on a result file your eval platform already wrote. See [docs/imported-results.md](docs/imported-results.md). |
 
 Verified and deterministic evidence are admissible by default. A generic HTTP
-judge cannot independently promote a release unless the customer policy
-records an explicit self-reported-evidence override and reason. The override
+judge or an imported result file cannot independently promote a release unless
+the customer policy records an explicit self-reported-evidence override and
+reason. The override
 admits the evidence; it does not upgrade its trust class.
 
 ## Bring your own eval platform
 
-If you already run Promptfoo, DeepEval, or Braintrust, Dailies can gate on
-those results today only through the generic HTTP judge: a small service you
-own calls your platform for each item and returns its pass/fail in the
-[HTTP judge contract](docs/http-contracts.md#http-judge). That evidence is
-`self_reported`, so it needs the explicit override described above.
+If you already run Promptfoo, DeepEval, or Braintrust, Dailies can gate a
+release on the result file that platform already wrote (ADR-0006). Set
+`candidate.type` and `judge.type` to `imported`, name the file and its digest,
+and give the field that holds each case's JSONL `id`:
 
-Native result-file adapters are **proposed, not implemented**.
-[ADR-0006](docs/decisions/0006-third-party-eval-result-intake.md) records the
-open questions. Imported results would stay `self_reported`, even if Dailies
-ran the platform itself and pinned the output file's digest. A file digest
-proves which bytes Dailies read. It does not verify the platform's results.
+```json
+"candidate": { "type": "imported" },
+"judge": {
+  "type": "imported",
+  "kind": "promptfoo-results",
+  "path": "promptfoo-results.json",
+  "digest": "sha256:...",
+  "caseKey": "vars.id",
+  "outcome": { "kind": "platform_pass" }
+}
+```
+
+Dailies maps every case onto the declared corpus one to one and refuses the
+file if any case is missing, extra, duplicated, or keyless. A case the
+platform marked as an error makes the run `inconclusive`. Imported results
+stay `self_reported`. A file digest proves which bytes Dailies read; it does
+not verify the platform's results. So an import needs the override described
+above. `dailies digest` re-pins the file's digest after a new platform run.
+
+The [imported results reference](docs/imported-results.md) documents each
+platform's supported version and field mapping. The mappings were written
+from each platform's published package sources, not from captured runs, so
+check your own file against them first. [`fixtures/examples/imported/`](fixtures/examples/imported/)
+has a runnable example for each platform. Without a result file, the
+[HTTP judge contract](docs/http-contracts.md#http-judge) still works: a small
+service you own calls your platform for each item.
 
 ## Formats
 
 Dailies has two formats. Each configuration and report names its format in a
 `contract` field, which the CLI and report inspection dispatch on (ADR-0010):
 
-- **Single** (`dailies/single-config/v1`, `dailies/single-report/v1`): one declared scope with exact-match, HTTP, or Rubrist evidence.
+- **Single** (`dailies/single-config/v1`, `dailies/single-report/v1`): one declared scope with exact-match, HTTP, Rubrist, or imported eval-platform evidence.
 - **Suite** (`dailies/suite-config/v1`, `dailies/suite-report/v1`): a pinned, policy-free Rubrist suite under a customer release policy (`dailies/release-policy/v1`), with separate evidence and policy for each criterion and, optionally, exact local calibration artifacts evaluated per trial without silently pooling variance.
 
 The detailed contracts live in the [single format](docs/single-format.md) and

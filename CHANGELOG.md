@@ -15,6 +15,23 @@ versioning while the public API remains pre-1.0.
   be read by 0.5.0; recreate them with the `contract` identifiers below.
   Set the release date here when the package is published.
 
+- **Gate on Promptfoo, DeepEval, or Braintrust results you already have**
+  (ADR-0006 option B, accepted 2026-12-06). A single-format configuration
+  with `candidate.type` and `judge.type` set to `imported` reads one pinned
+  result file: `promptfoo-results` (promptfoo 0.127.0, `results.version`
+  3), `deepeval-test-run` (deepeval 4.3.7), or `braintrust-experiment`
+  (braintrust 4.0.0 experiment records). Every case maps one to one onto the
+  declared corpus by an exact key, or the run stops before deciding. The
+  outcome is the platform's own pass/fail or a Dailies threshold on a named
+  score. The evidence is always `self_reported`, the candidate is recorded
+  as producer-asserted, and a platform-reported error makes the run
+  `inconclusive`. The report gains `judgeType: "imported"` and
+  `importedEvidence`, and imported items carry no attempt ledgers.
+  `dailies digest` also re-pins `judge.digest`. Field mappings
+  (`docs/imported-results.md`) and the runnable examples in
+  `fixtures/examples/imported/` were written from each platform's package
+  sources, not captured runs. Not available in the suite format, and not
+  gate-5 comparator work.
 - **Signed decision records** (ADR-0013, accepted 2026-12-06). `dailies
   sign` writes a detached Ed25519 signature (`dailies/decision-signature/v1`)
   over the exact bytes of a single or suite `report.json`, and `dailies

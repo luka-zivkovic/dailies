@@ -42,6 +42,13 @@ export async function judgeItem(
     );
   }
 
+  if (judge.type === 'imported') {
+    throw new OperationError(
+      'an imported judge has no calls to make: its verdicts come from the result file',
+      'protocol',
+    );
+  }
+
   // http judge implementing the gate contract
   const res = await fetchWithTimeout(
     judge.url,

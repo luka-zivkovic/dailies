@@ -3,7 +3,9 @@
 Status: **accepted launch contract** (ADR-0010)
 
 The single format releases a candidate against one judge: exact match, a
-generic HTTP judge, or a Rubrist evaluator. Its configuration is
+generic HTTP judge, a Rubrist evaluator, or a Promptfoo, DeepEval, or
+Braintrust result file the team already has
+([imported results](imported-results.md), ADR-0006). Its configuration is
 `dailies/single-config/v1` and its report is `dailies/single-report/v1`. It
 makes evidence scope and trust part of the release decision. Its Rubrist
 evidence is the assessment receipt, `rubrist/assessment-receipt/v1`
@@ -86,6 +88,9 @@ Trust is derived from the integration path and cannot be supplied by a judge:
 | Exact match | `deterministic` | `exact_match_v1` |
 | Fully verified Rubrist receipt path | `verified` | `rubrist_receipt_v1` |
 | Generic HTTP judge | `self_reported` | `http_judge_v1` |
+| Imported Promptfoo results | `self_reported` | `promptfoo_results_v1` |
+| Imported DeepEval test run | `self_reported` | `deepeval_test_run_v1` |
+| Imported Braintrust experiment | `self_reported` | `braintrust_experiment_v1` |
 
 Completed item evidence records the derived class. Candidate or judge errors
 do not fabricate a trust class for evidence that was never completed.
@@ -119,6 +124,12 @@ The statement bytes are:
 ```text
 Decision <decision> for <scope-kind> scope <JSON-encoded-scope-id> over exact JSONL input <digest>.
 ```
+
+An imported run also records `importedEvidence`: the import kind and
+adapter version, the result file's path, digest, and byte length, the case
+key, the selection, the outcome mapping, the case count, and
+`candidateExecution: "producer_asserted"`. Its items carry no attempt ledgers,
+because Dailies made no calls. See [imported results](imported-results.md).
 
 The report also records `decisionBasis`: the decision rule
 (`dailies/error-bounds/v1`), the precedence row that fired, the resolved

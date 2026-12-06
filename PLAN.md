@@ -87,14 +87,6 @@ The first, Dailies-only portion of Batch 6 comparative-evidence preparation is
 implemented as the authored invariant gate. Decision gate 5 remains open, so
 no comparator adapter, runtime, result, or claim belongs in the repository yet.
 
-## Proposed, not approved
-
-[ADR-0006](docs/decisions/0006-third-party-eval-result-intake.md) proposes
-import-only Promptfoo, DeepEval, and Braintrust result adapters as
-`self_reported` evidence. It is **Proposed**, so no dependent runtime,
-configuration kind, or example belongs in the repository until it is
-accepted. The adapters would be evidence intake, not gate-5 comparator work.
-
 ## Accepted on 2026-12-06
 
 [ADR-0011](docs/decisions/0011-statistical-decision-sufficiency.md) (evidence
@@ -115,6 +107,16 @@ verify` implement `dailies/decision-signature/v1` for single and suite
 reports, and the GitHub Action can sign with a secret key. TARGET, demand
 gated: an in-toto or Sigstore bundle around the record. Authenticating
 Rubrist receipts stays deferred under ADR-0001.
+
+[ADR-0006](docs/decisions/0006-third-party-eval-result-intake.md)
+(third-party eval-platform result intake) was accepted the same day with its
+recommended option B. CURRENT: the single format imports Promptfoo, DeepEval,
+and Braintrust result files as `self_reported` evidence, mapped one to one
+onto the declared corpus ([imported-results.md](docs/imported-results.md)).
+The adapters are evidence intake, not gate-5 comparator work. They never run
+a platform or compare tools, and gate 5 stays open. TARGET, demand gated:
+trial rules for repeated runs, a Dailies-executed platform run (option C),
+and a verifiable third-party envelope (option D).
 
 ## Demand-gated future
 

@@ -113,6 +113,66 @@ export const candidateConfigSchema = z.discriminatedUnion('type', [
   }).strict(),
 ]);
 
+/**
+ * The candidate of an imported run (ADR-0006): it ran inside the evaluation
+ * platform that produced the result file. Dailies did not execute it, so its
+ * outputs are producer-asserted and no candidate attempt ledger exists.
+ */
+export const importedCandidateConfigSchema = z.object({
+  type: z.literal('imported'),
+}).strict();
+
+/** Candidates a single-format configuration accepts. */
+export const singleCandidateConfigSchema = z.discriminatedUnion('type', [
+  ...candidateConfigSchema.options,
+  importedCandidateConfigSchema,
+]);
+
+/** Result files Dailies can import (ADR-0006). Each adapter is versioned on its own. */
+export const IMPORT_KINDS = ['promptfoo-results', 'deepeval-test-run', 'braintrust-experiment'] as const;
+
+/**
+ * How an imported case becomes a pass or a fail. `platform_pass` takes the
+ * platform's own pass/fail, so the platform's thresholds act as release
+ * policy, and the report says so. `score_threshold` applies a Dailies
+ * threshold to a named platform score (or Promptfoo's overall score).
+ */
+export const importedOutcomeSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('platform_pass') }).strict(),
+  z.object({
+    kind: z.literal('score_threshold'),
+    /** Platform metric or scorer name; omitted, Promptfoo's overall `score`. */
+    metric: z.string().min(1).optional(),
+    /** The case passes when the score is at least this value. */
+    minScore: z.number(),
+  }).strict(),
+]);
+
+/** A dot path such as `vars.id` or `metadata.caseId`. */
+const casePathSchema = z.string().regex(
+  /^[A-Za-z0-9_$-]+(\.[A-Za-z0-9_$-]+)*$/,
+  'expected a dot path such as vars.id',
+);
+
+export const importedJudgeConfigSchema = z.object({
+  type: z.literal('imported'),
+  kind: z.enum(IMPORT_KINDS),
+  /** Result file, relative to the configuration file. */
+  path: z.string().min(1),
+  /** SHA-256 of the exact result-file bytes. A mismatch stops the run before any decision. */
+  digest: z.string().regex(SHA256_DIGEST_PATTERN),
+  /** Field of each platform case whose value equals the JSONL `id`, exactly. */
+  caseKey: casePathSchema,
+  /** Promptfoo only: keep the results of one provider and one prompt. */
+  select: z.object({
+    /** Matches the provider's label or id. */
+    provider: z.string().min(1).optional(),
+    /** Matches the prompt's label. */
+    prompt: z.string().min(1).optional(),
+  }).strict().optional(),
+  outcome: importedOutcomeSchema,
+}).strict();
+
 export const judgeConfigSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('http'),
@@ -143,6 +203,7 @@ export const judgeConfigSchema = z.discriminatedUnion('type', [
       .max(MAX_RUBRIST_POLL_TIMEOUT_MS)
       .default(DEFAULT_RUBRIST_POLL_TIMEOUT_MS),
   }).strict(),
+  importedJudgeConfigSchema,
 ]);
 
 /**
@@ -189,7 +250,7 @@ export const singleConfigSchema = z.object({
   schemaVersion: z.literal(1),
   inputs: inputsConfigSchema,
   scope: scopeConfigSchema,
-  candidate: candidateConfigSchema,
+  candidate: singleCandidateConfigSchema,
   judge: judgeConfigSchema,
   thresholds: z.object({
     /** Minimum fraction of items that must pass, in [0, 1]. */
@@ -223,19 +284,55 @@ export const singleConfigSchema = z.object({
     dir: z.string().min(1),
   }).strict(),
 }).strict().superRefine((config, ctx) => {
-  if (config.errorModel.kind !== 'none' && config.judge.type !== 'http') {
+  const imported = config.judge.type === 'imported';
+  if (imported !== (config.candidate.type === 'imported')) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['candidate', 'type'],
+      message: 'an imported judge needs candidate.type imported, and an imported candidate needs an imported judge: ' +
+        'Dailies does not re-judge outputs it did not produce, nor import verdicts on outputs it did',
+    });
+  }
+  const errorModelJudges = config.errorModel.kind === 'votes' ? ['http'] : ['http', 'imported'];
+  if (config.errorModel.kind !== 'none' && !errorModelJudges.includes(config.judge.type)) {
     ctx.addIssue({
       code: 'custom',
       path: ['errorModel', 'kind'],
-      message: `the ${config.errorModel.kind} error model needs the http judge: ` +
-        'exact-match is deterministic, and Rubrist evidence carries its own receipts',
+      message: config.errorModel.kind === 'votes'
+        ? 'the votes error model needs the http judge, which Dailies can call repeatedly'
+        : 'the declared error model needs the http or imported judge: ' +
+          'exact-match is deterministic, and Rubrist evidence carries its own receipts',
     });
+  }
+  if (config.judge.type === 'imported') {
+    const { kind, select, outcome } = config.judge;
+    if (select !== undefined && kind !== 'promptfoo-results') {
+      ctx.addIssue({ code: 'custom', path: ['judge', 'select'], message: 'select applies only to promptfoo-results' });
+    }
+    if (kind === 'braintrust-experiment' && outcome.kind === 'platform_pass') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['judge', 'outcome', 'kind'],
+        message: 'Braintrust records scores, not a pass/fail: use score_threshold with a metric',
+      });
+    }
+    if (kind !== 'promptfoo-results' && outcome.kind === 'score_threshold' && outcome.metric === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['judge', 'outcome', 'metric'],
+        message: `${kind} has no overall score: name the metric to threshold`,
+      });
+    }
   }
 });
 
 export type SingleConfig = z.infer<typeof singleConfigSchema>;
 export type CandidateConfig = z.infer<typeof candidateConfigSchema>;
+export type SingleCandidateConfig = z.infer<typeof singleCandidateConfigSchema>;
 export type JudgeConfig = z.infer<typeof judgeConfigSchema>;
+export type ImportedJudgeConfig = Extract<JudgeConfig, { type: 'imported' }>;
+export type ImportedOutcome = z.infer<typeof importedOutcomeSchema>;
+export type ImportKind = (typeof IMPORT_KINDS)[number];
 export type RubristJudgeConfig = Extract<JudgeConfig, { type: 'rubrist' }>;
 export type ScopeConfig = z.infer<typeof scopeConfigSchema>;
 export type TrustClass = z.infer<typeof trustClassSchema>;

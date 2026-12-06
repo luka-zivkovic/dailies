@@ -54,6 +54,13 @@ function withHint(message: string): string {
       `run \`dailies digest --config ${config}\` to re-pin it; otherwise restore the corpus.`
     );
   }
+  if (/imported results digest mismatch/.test(message)) {
+    const config = activeConfigPath ?? '<config>';
+    return (
+      `${message}\nhint: if this is the result file you mean to release on, ` +
+      `run \`dailies digest --config ${config}\` to re-pin judge.digest.`
+    );
+  }
   return message;
 }
 
@@ -77,6 +84,9 @@ async function loadConfig(configPath: string): Promise<SingleConfig | SuiteConfi
   const baseDir = dirname(absPath);
   config.inputs.path = resolveFrom(baseDir, config.inputs.path);
   config.output.dir = resolveFrom(baseDir, config.output.dir);
+  if (config.contract !== SUITE_CONFIG_CONTRACT && config.judge.type === 'imported') {
+    config.judge.path = resolveFrom(baseDir, config.judge.path);
+  }
   if (config.contract === SUITE_CONFIG_CONTRACT) {
     config.suite.manifest.path = resolveFrom(baseDir, config.suite.manifest.path);
     for (const binding of config.calibrationEvidence) {
@@ -186,7 +196,8 @@ async function main(): Promise<number> {
   program
     .command('digest')
     .description(
-      'recompute the JSONL input digest and line count and update inputs.digest and scope.expectedItems',
+      'recompute the JSONL input digest and line count and update inputs.digest and scope.expectedItems ' +
+        '(and judge.digest for an imported result file)',
     )
     .requiredOption('--config <path>', 'path to a Dailies JSON configuration')
     .option('--check', 'report whether the config matches the input artifact without writing', false)
