@@ -5,6 +5,13 @@ versioning while the public API remains pre-1.0.
 
 ## Unreleased
 
+- A single-format run now says which rule decided it. The CLI prints a
+  `reason:` line and `report.md` a "Decided by" line naming the ADR-0005
+  precedence row or the failed thresholds, with the counts that triggered it
+  (for example, "1 of 1000 candidate executions failed: a candidate execution
+  failure blocks the release"). The explanation is derived from the report's
+  own fields by the same function that makes the decision, so `report.json`
+  is unchanged. `explainDecision` and `explainReportDecision` are exported.
 - Upgrade the runtime dependency `zod` from 3.25 to 4.6.7 to take the fix for
   GHSA-mrhx-c7xc-m3w5 (memory exhaustion while validating oversized
   constrained collections), which zod 3 does not receive. Validation failures

@@ -9,7 +9,7 @@ import {
 } from './suite-config.js';
 import { parseSingleConfig, type SingleConfig } from './config.js';
 import { CONFIG_CONTRACTS, declaredContract, SUITE_CONFIG_CONTRACT, SUITE_REPORT_CONTRACT } from './contracts.js';
-import { decideExitCode, EXIT_RUN_ERROR, renderMarkdown } from './report.js';
+import { decideExitCode, EXIT_RUN_ERROR, explainReportDecision, renderMarkdown } from './report.js';
 import {
   renderSuiteMarkdown,
   serializeSuiteReport,
@@ -80,6 +80,7 @@ async function runConfiguredRelease(configPath: string): Promise<number> {
         `evaluated ${totals.evaluated}/${totals.total}, errored ${totals.errored}` +
         (totals.abstained === 0 ? '' : `, abstained ${totals.abstained}`),
     );
+    console.log(`reason: ${explainReportDecision(report).reason}`);
   }
   console.log(`report: ${jsonPath}`);
   console.log(`report: ${mdPath}`);

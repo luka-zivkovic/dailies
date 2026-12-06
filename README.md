@@ -72,6 +72,7 @@ evaluator and writes its reports to `dailies-out/`:
 
 ```text
 decision: promote | pass rate 100.0% (3/3), regressions 0, evaluated 3/3, errored 0
+reason: complete, admissible evidence satisfies the policy: pass rate 100.0% (minimum 100.0%), 0 regressions (maximum 0).
 report: .../dailies-out/report.json
 report: .../dailies-out/report.md
 ```

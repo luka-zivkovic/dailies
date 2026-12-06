@@ -814,20 +814,108 @@ export function aggregate(items: ItemResult[]): Totals {
   };
 }
 
+/** The single-format rule that produced a decision, in precedence order. */
+export type DecisionRule =
+  | 'evaluator_or_protocol_failure'
+  | 'candidate_execution_failure'
+  | 'incomplete_evaluation'
+  | 'evidence_not_admissible'
+  | 'policy_violation'
+  | 'policy_satisfied';
+
+export interface DecisionExplanation {
+  decision: Decision;
+  rule: DecisionRule;
+  /** One plain sentence naming the rule and the counts that triggered it. */
+  reason: string;
+}
+
+const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
+const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
+
+/**
+ * Apply the Batch 1B trust gate after the single-criterion evidence
+ * precedence (ADR-0005), and say which rule fired. `decideDecision` is this
+ * function's decision, so the explanation cannot drift from the logic.
+ */
+export function explainDecision(
+  totals: Totals,
+  thresholds: { minPassRate: number; maxRegressions: number },
+  trustAdmissible: boolean,
+): DecisionExplanation {
+  if (totals.judgeErrored > 0 || totals.protocolErrored > 0) {
+    return {
+      decision: 'inconclusive',
+      rule: 'evaluator_or_protocol_failure',
+      reason: `${plural(totals.judgeErrored, 'judge error')} and ${plural(totals.protocolErrored, 'protocol error')}: ` +
+        'evaluator or protocol failures leave the decision inconclusive (ADR-0005, row 1).',
+    };
+  }
+  if (totals.candidateErrored > 0) {
+    return {
+      decision: 'block',
+      rule: 'candidate_execution_failure',
+      reason: `${totals.candidateErrored} of ${plural(totals.total, 'candidate execution')} failed: ` +
+        'a candidate execution failure blocks the release (ADR-0005, row 2).',
+    };
+  }
+  if (totals.evaluated < totals.total || totals.evaluationCoverage < 1) {
+    return {
+      decision: 'inconclusive',
+      rule: 'incomplete_evaluation',
+      reason: `only ${totals.evaluated} of ${plural(totals.total, 'item')} were evaluated: ` +
+        'missing evidence leaves the decision inconclusive.',
+    };
+  }
+  if (!trustAdmissible) {
+    return {
+      decision: 'inconclusive',
+      rule: 'evidence_not_admissible',
+      reason: 'the evidence trust class is not admissible under the trust policy: ' +
+        'inadmissible evidence cannot promote or block (ADR-0001).',
+    };
+  }
+  const violations: string[] = [];
+  if (totals.passRate < thresholds.minPassRate) {
+    violations.push(`pass rate ${percent(totals.passRate)} is below the minimum ${percent(thresholds.minPassRate)}`);
+  }
+  if (totals.regressions > thresholds.maxRegressions) {
+    violations.push(`${plural(totals.regressions, 'regression')} (maximum ${thresholds.maxRegressions})`);
+  }
+  if (violations.length > 0) {
+    return {
+      decision: 'block',
+      rule: 'policy_violation',
+      reason: `complete, admissible evidence violates the policy: ${violations.join('; ')}.`,
+    };
+  }
+  return {
+    decision: 'promote',
+    rule: 'policy_satisfied',
+    reason: `complete, admissible evidence satisfies the policy: pass rate ${percent(totals.passRate)} ` +
+      `(minimum ${percent(thresholds.minPassRate)}), ${plural(totals.regressions, 'regression')} ` +
+      `(maximum ${thresholds.maxRegressions}).`,
+  };
+}
+
 /** Apply the Batch 1B trust gate after the single-criterion evidence precedence. */
 export function decideDecision(
   totals: Totals,
   thresholds: { minPassRate: number; maxRegressions: number },
   trustAdmissible: boolean,
 ): Decision {
-  if (totals.judgeErrored > 0 || totals.protocolErrored > 0) return 'inconclusive';
-  if (totals.candidateErrored > 0) return 'block';
-  if (totals.evaluated < totals.total || totals.evaluationCoverage < 1) return 'inconclusive';
-  if (!trustAdmissible) return 'inconclusive';
-  return totals.passRate >= thresholds.minPassRate &&
-      totals.regressions <= thresholds.maxRegressions
-    ? 'promote'
-    : 'block';
+  return explainDecision(totals, thresholds, trustAdmissible).decision;
+}
+
+/** Explain a finished single report's decision from its own recorded fields. */
+export function explainReportDecision(
+  report: Pick<SingleReport, 'totals' | 'thresholds' | 'trust'>,
+): DecisionExplanation {
+  return explainDecision(
+    report.totals,
+    report.thresholds,
+    report.trust.status === 'complete' && report.trust.admissible,
+  );
 }
 
 export function buildDecisionStatement(
@@ -871,6 +959,7 @@ export function renderMarkdown(report: SingleReport): string {
     `# Dailies release report: ${heading}`,
     '',
     `- Decision: **${report.decision}**`,
+    `- Decided by: ${explainReportDecision(report).reason}`,
     `- Scope: **${report.scope.kind}** (${report.scope.id})`,
     `- Exact input: \`${report.scope.inputArtifact.digest}\``,
     trustLine,
