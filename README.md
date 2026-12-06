@@ -146,6 +146,8 @@ The command exits with:
 | `dailies init [directory]` | Create a runnable, digest-pinned single-format starter without overwriting existing files. | `0` created, `2` refused or failed |
 | `dailies digest --config <path>` | Recompute the JSONL input digest and line count and update `inputs.digest` and `scope.expectedItems` in place (single and suite configurations). | `0` updated or already current, `2` error |
 | `dailies digest --config <path> --check` | Report whether the config matches the input artifact without writing. | `0` match, `1` mismatch, `2` error |
+| `dailies sign --report <path> [--key <pem>]` | Sign the exact bytes of `report.json` with an Ed25519 key (or `DAILIES_SIGNING_KEY`), writing `report.signature.json`. | `0` signed, `2` invalid report or key |
+| `dailies verify --report <path> --public-key <pem...>` | Check a report against its signature and the public keys you trust. | `0` verified, `1` not verified, `2` error |
 
 Paths inside a config resolve relative to the config file. `dailies digest`
 changes only the two identity keys and preserves the file's key order and
@@ -184,6 +186,7 @@ jobs:
           # version: 0.5.0                # dailies npm version (default: the action's release)
           # fail-on-inconclusive: 'true'  # 'false' warns instead of failing
           # summary: 'true'               # append report.md to the job summary
+          # signing-key: ${{ secrets.DAILIES_SIGNING_KEY }}  # sign report.json
       - if: always()
         run: echo "decision=${{ steps.dailies.outputs.decision }} exit=${{ steps.dailies.outputs.exit-code }}"
 ```
@@ -194,10 +197,11 @@ jobs:
 | `version` | current release | `dailies` npm version passed to `npx`. |
 | `fail-on-inconclusive` | `true` | Fail the step on an `inconclusive` report; `false` emits a warning instead. A configuration or run error without a report always fails. |
 | `summary` | `true` | Append `report.md` to `$GITHUB_STEP_SUMMARY`. |
+| `signing-key` | empty | PEM Ed25519 private key from a secret. When set, the action signs `report.json` and fails the step if it cannot. The release run and the candidate never see the key. |
 
 Outputs: `decision` (`promote`, `block`, or `inconclusive`), `exit-code`, and
-the absolute `report-json` and `report-md` paths (empty when no report was
-written). Pin the action to a tag or commit rather than `@main` for
+the absolute `report-json`, `report-md`, and `signature-json` paths (empty
+when not written). Pin the action to a tag or commit rather than `@main` for
 reproducible gates. The step logic lives in
 [`scripts/action-run.sh`](scripts/action-run.sh) and is covered by the test
 suite.
@@ -341,6 +345,7 @@ publishes how often each model is wrong against known truth.
 - Candidate, judge, and Rubrist HTTP requests go only to configured endpoints.
 - Authentication header **names**, but not their values, may appear in execution identity records.
 - Reports contain evaluation inputs, candidate outputs, labels, and reasons. Treat report artifacts as potentially sensitive data.
+- Report validation proves a report is consistent, not who wrote it. Sign reports with `dailies sign` and check them with `dailies verify` against keys you trust ([ADR-0013](docs/decisions/0013-signed-decision-records.md)); Dailies never passes `DAILIES_SIGNING_KEY` to candidate commands. A signature authenticates the decision record, not the evidence inside it.
 - Dailies is not an inference proxy and does not require production traffic to pass through it.
 
 Please report vulnerabilities using the process in [SECURITY.md](SECURITY.md).

@@ -15,6 +15,14 @@ versioning while the public API remains pre-1.0.
   be read by 0.5.0; recreate them with the `contract` identifiers below.
   Set the release date here when the package is published.
 
+- **Signed decision records** (ADR-0013, accepted 2026-12-06). `dailies
+  sign` writes a detached Ed25519 signature (`dailies/decision-signature/v1`)
+  over the exact bytes of a single or suite `report.json`, and `dailies
+  verify` checks it against the public keys you trust, failing closed with a
+  named reason. Dailies signs only reports that pass inspection and removes
+  `DAILIES_SIGNING_KEY` from candidate commands' environment. The GitHub
+  Action takes an optional `signing-key` secret and exposes
+  `signature-json`. Report contracts are unchanged.
 - **A single-format decision now accounts for missing evidence and evaluator
   error** (ADR-0011, ADR-0012, accepted 2026-12-06). The decision rule
   `dailies/error-bounds/v1` (`docs/error-bounds-v1.md`) promotes only if the

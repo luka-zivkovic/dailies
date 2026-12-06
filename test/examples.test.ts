@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parseCanonicalSuiteReportBytes } from '../src/suite-report.js';
 import { singleReportSchema } from '../src/report.js';
+import { loadVerificationKey, signDecisionRecord, verifyDecisionRecord } from '../src/signature.js';
+import { generateKeyPairSync } from 'node:crypto';
 
 const projectRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const cliPath = join(projectRoot, 'dist', 'cli.js');
@@ -145,6 +147,14 @@ describe('fixtures/examples', () => {
       }
     }
     expect(await readFile(join(outDir, 'report.md'), 'utf8')).toContain('PROMOTE');
+
+    // A suite decision record signs and verifies like a single one (ADR-0013).
+    const bytes = await readFile(join(outDir, 'report.json'));
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+    const signature = signDecisionRecord(bytes, privateKey);
+    expect(signature.subject).toMatchObject({ contract: 'dailies/suite-report/v1', decision: 'promote' });
+    const trusted = loadVerificationKey(publicKey.export({ type: 'spki', format: 'pem' }) as string);
+    expect(verifyDecisionRecord(bytes, signature, [trusted])).toMatchObject({ verified: true });
   });
 
   it('suite report names the evidence error instead of a 0% pass rate when the provider is down', async () => {

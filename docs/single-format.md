@@ -163,9 +163,29 @@ diagnostic. Reports written before the launch baseline are not readable
 Configuration that doesn't name `dailies/single-config/v1` or
 `dailies/suite-config/v1` is rejected before execution.
 
-Schema validation proves report consistency, not report authenticity. The
-single report is not signed: a party that can rewrite the scope, trust
-policy, items, and decision consistently can create a different internally
-valid report.
-Consumers must protect the report artifact and separately authenticate any
-provider evidence; a later signing contract must be versioned explicitly.
+Schema validation proves report consistency, not report authenticity: a
+party that can rewrite the scope, trust policy, items, and decision
+consistently can create a different internally valid report.
+
+## Signed decision records
+
+A report can be signed with an Ed25519 key (ADR-0013). `dailies sign`
+writes a detached `dailies/decision-signature/v1` record over the exact bytes
+of `report.json`, and `dailies verify` checks it against the public keys the
+consumer trusts:
+
+```bash
+openssl genpkey -algorithm ed25519 -out dailies-signing.pem
+openssl pkey -in dailies-signing.pem -pubout -out dailies-signing.pub.pem
+
+dailies sign --report out/report.json --key dailies-signing.pem
+#   writes out/report.signature.json; or set DAILIES_SIGNING_KEY to the PEM
+dailies verify --report out/report.json --public-key dailies-signing.pub.pem
+#   exit 0: verified; exit 1: not verified, with the reason; exit 2: an error
+```
+
+Dailies signs only a report that passes inspection, and never passes
+`DAILIES_SIGNING_KEY` to a candidate command. A signature authenticates the
+decision record, not the evidence in it: a signed `self_reported` report is
+still self-reported, and provider evidence must be authenticated separately.
+The same commands sign and verify suite reports.

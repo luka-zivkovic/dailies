@@ -23,3 +23,4 @@ Status meanings:
 - [0010 — Two formats with named identifiers at the launch baseline](0010-two-formats-at-launch.md) — Accepted
 - [0011 — Evidence sufficiency accounts for evaluator error](0011-statistical-decision-sufficiency.md) — Accepted; implemented in the single format
 - [0012 — Availability failures are bounded missing evidence, not integrity failures](0012-availability-versus-integrity-failures.md) — Accepted; implemented in the single format
+- [0013 — Signed decision records](0013-signed-decision-records.md) — Accepted; implemented for single and suite reports

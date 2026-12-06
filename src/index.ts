@@ -212,6 +212,20 @@ export {
   type WorkOrderEntry,
 } from './decision-bounds.js';
 export {
+  DECISION_SIGNATURE_CONTRACT,
+  decisionSignatureSchema,
+  loadSigningKey,
+  loadVerificationKey,
+  signDecisionRecord,
+  signingInput,
+  signingKeyId,
+  SIGNING_KEY_ENV,
+  verifyDecisionRecord,
+  type DecisionSignature,
+  type SignatureFailure,
+  type SignatureVerification,
+} from './signature.js';
+export {
   aggregate,
   buildDecisionStatement,
   compareOutcome,

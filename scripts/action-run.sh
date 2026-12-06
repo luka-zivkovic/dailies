@@ -7,6 +7,10 @@
 #   DAILIES_VERSION               dailies npm version passed to npx (default: latest)
 #   DAILIES_FAIL_ON_INCONCLUSIVE  true|false (default: true)
 #   DAILIES_SUMMARY               true|false (default: true)
+#   DAILIES_ACTION_SIGNING_KEY    optional PEM Ed25519 private key; when set,
+#                                 report.json is signed and a signing failure
+#                                 fails the step. It is unset before the release
+#                                 run, so the candidate never sees it.
 #
 # Exit-code mapping (never maps inconclusive to success silently):
 #   0 -> promote      step succeeds (only if report.json also says promote)
@@ -22,6 +26,8 @@ config="${DAILIES_CONFIG:-}"
 version="${DAILIES_VERSION:-latest}"
 fail_on_inconclusive="${DAILIES_FAIL_ON_INCONCLUSIVE:-true}"
 summary="${DAILIES_SUMMARY:-true}"
+signing_key="${DAILIES_ACTION_SIGNING_KEY:-}"
+unset DAILIES_ACTION_SIGNING_KEY DAILIES_SIGNING_KEY
 
 fail() {
   echo "::error::$1"
@@ -111,6 +117,16 @@ else
 fi
 fresh "$report_md" "$before_md" || report_md=""
 
+# Sign the decision record (ADR-0013). The key reaches only the sign command.
+signature_json=""
+if [ -n "$signing_key" ] && [ -n "$report_json" ]; then
+  signature_json="${report_json%.json}.signature.json"
+  rm -f "$signature_json"
+  if ! DAILIES_SIGNING_KEY="$signing_key" npx --yes "dailies@${version}" sign --report "$report_json" --out "$signature_json"; then
+    fail "could not sign report.json with the signing-key input; refusing to leave the decision record unsigned" 2
+  fi
+fi
+
 if [ -z "$decision" ]; then
   case "$code" in
     0) fail "dailies exited 0 but wrote no readable report.json; refusing to treat the run as promote" 1 ;;
@@ -125,6 +141,7 @@ if [ -n "${GITHUB_OUTPUT:-}" ]; then
     echo "exit-code=$code"
     echo "report-json=$report_json"
     echo "report-md=$report_md"
+    echo "signature-json=$signature_json"
   } >> "$GITHUB_OUTPUT"
 fi
 
@@ -136,6 +153,7 @@ fi
 echo "dailies decision: $decision (exit code $code)"
 [ -z "$report_json" ] || echo "report: $report_json"
 [ -z "$report_md" ] || echo "report: $report_md"
+[ -z "$signature_json" ] || echo "signature: $signature_json"
 
 case "$code" in
   0)

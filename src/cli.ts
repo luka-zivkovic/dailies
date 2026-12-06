@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { Command } from 'commander';
 import { z } from 'zod';
 import {
@@ -19,9 +19,25 @@ import { runShadow } from './runner.js';
 import { runSuiteRelease } from './suite-runner.js';
 import { initializeDailiesProject } from './init.js';
 import { formatDigestSyncResult, syncInputDigest } from './digest.js';
+import {
+  loadSigningKey,
+  loadVerificationKey,
+  signDecisionRecord,
+  SIGNING_KEY_ENV,
+  verifyDecisionRecord,
+} from './signature.js';
 
 /** `dailies digest --check` exit status when the config does not match its input artifact. */
 const EXIT_DIGEST_MISMATCH = 1;
+
+/** `dailies verify` exit status when a report is not verified. */
+const EXIT_NOT_VERIFIED = 1;
+
+/** `reports/report.json` -> `reports/report.signature.json`. */
+function defaultSignaturePath(reportPath: string): string {
+  const name = basename(reportPath).replace(/\.json$/i, '');
+  return join(dirname(reportPath), `${name}.signature.json`);
+}
 
 /** The installed package version, read from the package's own manifest. */
 const PACKAGE_VERSION = (createRequire(import.meta.url)('../package.json') as { version: string }).version;
@@ -179,6 +195,52 @@ async function main(): Promise<number> {
       const result = await syncInputDigest(options.config, { check: options.check });
       for (const line of formatDigestSyncResult(result, options.check)) console.log(line);
       if (options.check && !result.matches) exitCode = EXIT_DIGEST_MISMATCH;
+    });
+
+  program
+    .command('sign')
+    .description('sign the exact bytes of a report with an Ed25519 private key (dailies/decision-signature/v1)')
+    .requiredOption('--report <path>', 'path to report.json')
+    .option('--key <path>', `PEM Ed25519 private key; defaults to the ${SIGNING_KEY_ENV} environment variable`)
+    .option('--out <path>', 'where to write the signature (default: report.signature.json next to the report)')
+    .action(async (options: { report: string; key?: string; out?: string }) => {
+      const pem = options.key === undefined ? process.env[SIGNING_KEY_ENV] : await readFile(options.key, 'utf8');
+      if (pem === undefined || pem.trim() === '') {
+        throw new Error(`no signing key: pass --key <path> or set ${SIGNING_KEY_ENV} to a PEM Ed25519 private key`);
+      }
+      const record = signDecisionRecord(await readFile(options.report), loadSigningKey(pem));
+      const out = options.out ?? defaultSignaturePath(options.report);
+      await writeFile(out, JSON.stringify(record, null, 2) + '\n', 'utf8');
+      console.log(`signed: ${out}`);
+      console.log(`key: ${record.keyId}`);
+      console.log(`decision: ${record.subject.decision}`);
+    });
+
+  program
+    .command('verify')
+    .description('verify a report against its detached signature and the public keys you trust')
+    .requiredOption('--report <path>', 'path to report.json')
+    .requiredOption('--public-key <paths...>', 'trusted PEM Ed25519 public key(s)')
+    .option('--signature <path>', 'signature to check (default: report.signature.json next to the report)')
+    .action(async (options: { report: string; publicKey: string[]; signature?: string }) => {
+      const keys = await Promise.all(
+        options.publicKey.map(async (path) => loadVerificationKey(await readFile(path, 'utf8'))),
+      );
+      const signaturePath = options.signature ?? defaultSignaturePath(options.report);
+      let record: unknown;
+      try {
+        record = JSON.parse(await readFile(signaturePath, 'utf8'));
+      } catch (error) {
+        throw new Error(`could not read the signature ${signaturePath}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      const result = verifyDecisionRecord(await readFile(options.report), record, keys);
+      if (!result.verified) {
+        console.error(`not verified (${result.reason}): ${result.message}`);
+        exitCode = EXIT_NOT_VERIFIED;
+        return;
+      }
+      console.log(`verified: ${result.decisionStatement}`);
+      console.log(`key: ${result.keyId}`);
     });
 
   program.action(async () => {

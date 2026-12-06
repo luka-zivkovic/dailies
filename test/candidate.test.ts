@@ -47,6 +47,23 @@ describe('command candidate', () => {
     expect(output.length).toBe(bytes);
     expect(output.startsWith('aaa')).toBe(true);
   });
+
+  it('never passes the decision-record signing key to the candidate (ADR-0013)', async () => {
+    const previous = process.env.DAILIES_SIGNING_KEY;
+    process.env.DAILIES_SIGNING_KEY = 'secret-signing-key';
+    process.env.DAILIES_CANDIDATE_TEST_VAR = 'visible';
+    try {
+      const output = await runCandidate(
+        { type: 'command', template: 'printf %s/%s "${DAILIES_SIGNING_KEY:-absent}" "$DAILIES_CANDIDATE_TEST_VAR"' },
+        'unused',
+      );
+      expect(output).toBe('absent/visible');
+    } finally {
+      if (previous === undefined) delete process.env.DAILIES_SIGNING_KEY;
+      else process.env.DAILIES_SIGNING_KEY = previous;
+      delete process.env.DAILIES_CANDIDATE_TEST_VAR;
+    }
+  });
 });
 
 describe('http candidate', () => {

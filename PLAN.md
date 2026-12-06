@@ -109,6 +109,13 @@ gate](docs/decision-correctness-v1.md) checks both acceptance tests on every
 run. TARGET: the suite format's precedence, and the calibrated error model
 that its calibration artifacts make possible.
 
+[ADR-0013](docs/decisions/0013-signed-decision-records.md) (signed decision
+records) was accepted the same day. CURRENT: `dailies sign` and `dailies
+verify` implement `dailies/decision-signature/v1` for single and suite
+reports, and the GitHub Action can sign with a secret key. TARGET, demand
+gated: an in-toto or Sigstore bundle around the record. Authenticating
+Rubrist receipts stays deferred under ADR-0001.
+
 ## Demand-gated future
 
 A hosted release control plane, staged rollout (`shadow → canary → broader

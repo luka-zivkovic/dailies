@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 import { DEFAULT_TIMEOUT_MS, type CandidateConfig } from './config.js';
 import { OperationError, httpOperationError } from './errors.js';
 import { fetchWithTimeout } from './http.js';
+import { SIGNING_KEY_ENV } from './signature.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -11,6 +12,17 @@ const execFileAsync = promisify(execFile);
  * spurious ENOBUFS failures on large-but-legitimate outputs.
  */
 const MAX_BUFFER_BYTES = 32 * 1024 * 1024;
+
+/**
+ * The environment a candidate command runs with: the caller's, minus the
+ * decision-record signing key. The candidate under test must never be able
+ * to sign its own release decision (ADR-0013).
+ */
+function candidateEnvironment(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  delete env[SIGNING_KEY_ENV];
+  return env;
+}
 
 function shellQuote(s: string): string {
   return `'` + s.replaceAll(`'`, `'\\''`) + `'`;
@@ -32,6 +44,7 @@ export async function runCandidate(
         timeout: timeoutMs,
         killSignal: 'SIGKILL',
         maxBuffer: MAX_BUFFER_BYTES,
+        env: candidateEnvironment(),
       });
       return stdout.replace(/\n$/, '');
     } catch (err) {
