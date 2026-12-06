@@ -1,8 +1,10 @@
 # ADR-0012: Availability failures are bounded missing evidence, not integrity failures
 
-Status: **Proposed**
+Status: **Accepted**
 
 Date: 2026-12-06
+
+Decision owner: Luka Živković (founder).
 
 ## Context
 
@@ -34,7 +36,13 @@ failing, gives the same decision: the missing items could not have changed
 the outcome. In a 1,000-item run, one refused candidate connection blocks the
 release, and before this branch the report did not say why.
 
-## Decision (proposed)
+## Decision
+
+The founder accepted this ADR on 2026-12-06 with the recommended answer to
+each review question. In the founder's words: "For needs your decision, go
+with recommended". The answers, a clarification, and the implementation
+choices are recorded under [Founder decision](#founder-decision) below. The
+text from here to that section is the proposal as accepted.
 
 ### 1. Separate the two kinds of failure
 
@@ -71,7 +79,7 @@ uses only the criterion's own evidence.
 
 Release policy declares how a candidate's availability failures count:
 
-- `missing_evidence` (proposed default): HTTP 429, HTTP 5xx, and transport
+- `missing_evidence` (the default): HTTP 429, HTTP 5xx, and transport
   failures after the last retry are missing items, bounded as above;
 - `product_failure`: they count as candidate failures and block (CURRENT
   behavior).
@@ -113,12 +121,53 @@ shows:
   a contract version change. The invariant gate's call-count and decision
   oracles for availability scenarios change.
 
-## Open questions for founder review
+## Founder decision
 
-1. Is `missing_evidence` the right default for candidate availability, or
-   should a customer opt in?
-2. What default cap on the missing fraction: none, or a declared value such
-   as 5%?
-3. Do timeouts need their own attribution rule separate from 429 and 5xx?
-4. For the suite format, does a Rubrist operation that fails after its last
-   retry count as availability (bounded) or as protocol integrity (row 1)?
+Answers to the review questions, as recommended and accepted on 2026-12-06:
+
+1. **`missing_evidence` is the default** for candidate availability.
+   `product_failure` is an explicit opt-in for customers whose release must
+   prove availability.
+2. **No default cap on the missing fraction.** The policy may declare
+   `maxMissingFraction`. A 5% default would leave the judge-outage scenario,
+   whose decision the evidence already settles, `inconclusive`, which this
+   ADR's own acceptance test forbids.
+3. **Timeouts follow the declared availability rule.** The policy has no
+   latency limit, so a candidate timeout is an availability failure like
+   HTTP 429 and 5xx. A latency limit, when one exists, makes a timeout a
+   candidate failure; that is TARGET work.
+4. **A Rubrist operation that fails after its last retry stays an integrity
+   failure** (row 1) in both formats. A Rubrist receipt has no per-item
+   attempt ledger to bound, so it cannot be attributed item by item.
+
+Clarification: §3's sentence that "a response that breaks the candidate
+contract stay[s] attributable to the candidate" is read together with
+ADR-0005 row 1. A candidate response that breaks the wire contract is a
+protocol failure, so it stays an integrity failure (`inconclusive`), as
+before this ADR. Attributable to the candidate are a non-zero command exit
+and an HTTP 4xx other than 429, which `block`.
+
+Implementation choices derived from the decision, recorded so they can be
+revisited:
+
+- **Scope.** The single format implements the rule. In the suite format,
+  missing evidence keeps ADR-0005 row 4 unchanged; bounding it is TARGET
+  work.
+- **Contract.** `dailies/single-config/v1` gains `availability` and
+  `dailies/single-report/v1` gains `decisionBasis` (missing items, bounds,
+  work order, the precedence row). Neither contract has been published, so
+  the fields are added to v1 in place.
+- **Availability failure.** An item whose final attempt was still
+  retryable: a timeout, a transport failure, HTTP 429, or HTTP 5xx after the
+  last retry.
+- **Acceptance.** The seeded decision-correctness gate checks this ADR's
+  acceptance test on every run. As accepted: zero false promotions, no false
+  blocks in the candidate-429 scenarios under the default attribution, and
+  no identified run left `inconclusive`; the judge-outage and
+  judge-transient scenarios now decide correctly in all 40 runs. The
+  authored invariant gate gains three scenarios (a transport and a timeout
+  candidate failure under `missing_evidence`, and partial coverage whose
+  worst case promotes). Its candidate transport and timeout scenarios
+  declare `product_failure` and still block, and its partial-coverage
+  scenario is renamed `partial-coverage-unidentified-inconclusive`. Its
+  other scenarios are unchanged.

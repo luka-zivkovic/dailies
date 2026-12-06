@@ -95,18 +95,19 @@ import-only Promptfoo, DeepEval, and Braintrust result adapters as
 configuration kind, or example belongs in the repository until it is
 accepted. The adapters would be evidence intake, not gate-5 comparator work.
 
-[ADR-0011](docs/decisions/0011-statistical-decision-sufficiency.md) proposes
-that evidence sufficiency account for evaluator error (calibrated, repeated
-vote, or declared error models), adding an "insufficient to decide" row to
-the ADR-0005 precedence and a computed work order for every `inconclusive`.
+## Accepted on 2026-12-06
+
+[ADR-0011](docs/decisions/0011-statistical-decision-sufficiency.md) (evidence
+sufficiency accounts for evaluator error) and
 [ADR-0012](docs/decisions/0012-availability-versus-integrity-failures.md)
-proposes separating availability failures from integrity failures, bounding
-missing items instead of always stalling, and letting policy attribute
-candidate rate limits and outages. Both amend accepted semantics (ADR-0004,
-ADR-0005, and charter principle 8), so no dependent runtime belongs in the
-repository until they are accepted. Their acceptance tests are scenarios in
-the [seeded decision-correctness gate](docs/decision-correctness-v1.md),
-which already records today's error rates.
+(availability failures are bounded missing evidence) were accepted with their
+recommended answers. CURRENT: the single format implements both through the
+decision rule [`dailies/error-bounds/v1`](docs/error-bounds-v1.md), with
+`none`, `declared`, and `votes` error models and a policy attribution for
+candidate availability. The [seeded decision-correctness
+gate](docs/decision-correctness-v1.md) checks both acceptance tests on every
+run. TARGET: the suite format's precedence, and the calibrated error model
+that its calibration artifacts make possible.
 
 ## Demand-gated future
 

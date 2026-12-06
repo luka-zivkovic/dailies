@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { declaredContract, SINGLE_CONFIG_CONTRACT } from './contracts.js';
 import { MAX_RETRY_ATTEMPTS } from './retry.js';
+import { MAX_VOTES_PER_ITEM } from './decision-bounds.js';
 
 /** Default per-call timeout for candidate/judge invocations, in milliseconds. */
 export const DEFAULT_TIMEOUT_MS = 60_000;
@@ -144,6 +145,45 @@ export const judgeConfigSchema = z.discriminatedUnion('type', [
   }).strict(),
 ]);
 
+/**
+ * How availability failures count (ADR-0012). A judge's availability failure
+ * after the last retry is always a missing item. A candidate's is a missing
+ * item under `missing_evidence` (default) and a product failure that blocks
+ * under `product_failure`. A non-zero command exit, a candidate HTTP 4xx other
+ * than 429, and any protocol failure are never availability failures.
+ */
+export const availabilityPolicySchema = z.object({
+  candidate: z.enum(['missing_evidence', 'product_failure']).default('missing_evidence'),
+  /** Above this fraction of missing items the criterion is inconclusive, whatever the bounds. */
+  maxMissingFraction: z.number().min(0).max(1).optional(),
+}).strict();
+
+const errorRateSchema = z.number().min(0).lt(0.5);
+
+/**
+ * How Dailies accounts for evaluator error (ADR-0011). `none` takes verdicts as
+ * truth and says so. `declared` takes customer-asserted rates, which are
+ * self-reported. `votes` asks the HTTP judge for an odd number of independent
+ * verdicts per item and decides on the majority.
+ */
+export const errorModelSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('none') }).strict(),
+  z.object({
+    kind: z.literal('declared'),
+    /** Probability that the judge passes a truly failing item. */
+    falsePassRate: errorRateSchema,
+    /** Probability that the judge fails a truly passing item. */
+    falseFailRate: errorRateSchema,
+  }).strict(),
+  z.object({
+    kind: z.literal('votes'),
+    votesPerItem: z.number().int().min(3).max(MAX_VOTES_PER_ITEM).refine(
+      (value) => value % 2 === 1,
+      { message: 'votesPerItem must be odd so a majority always exists' },
+    ),
+  }).strict(),
+]);
+
 export const singleConfigSchema = z.object({
   contract: z.literal(SINGLE_CONFIG_CONTRACT),
   schemaVersion: z.literal(1),
@@ -177,10 +217,21 @@ export const singleConfigSchema = z.object({
   retry: z.object({
     maxAttempts: z.number().int().min(1).max(MAX_RETRY_ATTEMPTS),
   }).strict().optional(),
+  availability: availabilityPolicySchema.default({ candidate: 'missing_evidence' }),
+  errorModel: errorModelSchema.default({ kind: 'none' }),
   output: z.object({
     dir: z.string().min(1),
   }).strict(),
-}).strict();
+}).strict().superRefine((config, ctx) => {
+  if (config.errorModel.kind !== 'none' && config.judge.type !== 'http') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['errorModel', 'kind'],
+      message: `the ${config.errorModel.kind} error model needs the http judge: ` +
+        'exact-match is deterministic, and Rubrist evidence carries its own receipts',
+    });
+  }
+});
 
 export type SingleConfig = z.infer<typeof singleConfigSchema>;
 export type CandidateConfig = z.infer<typeof candidateConfigSchema>;
@@ -189,6 +240,8 @@ export type RubristJudgeConfig = Extract<JudgeConfig, { type: 'rubrist' }>;
 export type ScopeConfig = z.infer<typeof scopeConfigSchema>;
 export type TrustClass = z.infer<typeof trustClassSchema>;
 export type TrustPolicy = z.infer<typeof trustPolicySchema>;
+export type AvailabilityPolicy = z.infer<typeof availabilityPolicySchema>;
+export type ErrorModel = z.infer<typeof errorModelSchema>;
 
 /** One line of the inputs JSONL file. */
 export const inputItemSchema = z.object({

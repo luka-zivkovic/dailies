@@ -149,7 +149,7 @@ describe('CLI decision and report agreement', () => {
     );
   });
 
-  it('writes inconclusive and exits 2 for three passes plus one judge timeout at .75', async () => {
+  it('writes inconclusive and exits 2 when one judge timeout could change the decision', async () => {
     const judgeServer = createServer(async (req, res) => {
       const body = JSON.parse(await readBody(req)) as { input: string };
       if (body.input === 'judge-hangs') return;
@@ -169,7 +169,8 @@ describe('CLI decision and report agreement', () => {
         ],
         {
           judge: { type: 'http', url: `http://127.0.0.1:${port}/judge` },
-          thresholds: { minPassRate: 0.75, maxRegressions: 1 },
+          // Three of four known passes: the missing item decides whether 100% is reached.
+          thresholds: { minPassRate: 1, maxRegressions: 1 },
           timeoutMs: 50,
         },
       );
@@ -178,6 +179,12 @@ describe('CLI decision and report agreement', () => {
       const report = await readReport(outputDir);
 
       expect(cli.code).toBe(2);
+      expect(report.decisionBasis).toMatchObject({
+        precedence: 'incomplete_evaluation',
+        missingItems: ['d'],
+        bounds: { passCount: { min: 3, max: 4 } },
+        workOrder: [{ action: 'rerun_missing_items', itemIds: ['d'], reachable: ['promote', 'block'] }],
+      });
       expect(report.decision).toBe('inconclusive');
       expect(report.totals).toMatchObject({
         passed: 3,
@@ -201,12 +208,26 @@ describe('CLI decision and report agreement', () => {
     }
   });
 
-  it('writes block and exits 1 when a required candidate times out', async () => {
+  it('keeps a timed-out candidate as missing evidence unless policy declares it a product failure', async () => {
+    const missing = await writeRun(
+      [{ id: 'required', input: 'x', baseline_output: 'x' }],
+      {
+        candidate: { type: 'command', template: 'sleep 30' },
+        timeoutMs: 50,
+      },
+    );
+    const missingCli = await runCli(missing.configPath);
+    const missingReport = await readReport(missing.outputDir);
+    expect(missingCli.code).toBe(2);
+    expect(missingReport.decision).toBe('inconclusive');
+    expect(missingReport.decisionBasis.missingItems).toEqual(['required']);
+
     const { configPath, outputDir } = await writeRun(
       [{ id: 'required', input: 'x', baseline_output: 'x' }],
       {
         candidate: { type: 'command', template: 'sleep 30' },
         timeoutMs: 50,
+        availability: { candidate: 'product_failure' },
       },
     );
 
@@ -215,6 +236,7 @@ describe('CLI decision and report agreement', () => {
 
     expect(cli.code).toBe(1);
     expect(report.decision).toBe('block');
+    expect(report.decisionBasis.precedence).toBe('candidate_execution_failure');
     expect(report.items[0]).toMatchObject({
       outcome: 'error',
       errorStage: 'candidate',

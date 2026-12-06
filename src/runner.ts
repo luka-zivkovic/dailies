@@ -10,14 +10,15 @@ import {
 } from './rubrist.js';
 import type { RubristOutcome, RubristReceipt } from './rubrist-receipt.js';
 import { classifyOperationError } from './errors.js';
-import { judgeItem } from './judge.js';
+import { judgeItem, type JudgeResult } from './judge.js';
 import { loadInputArtifact } from './inputs.js';
 import { mapPool } from './pool.js';
 import {
   aggregate,
   buildDecisionStatement,
   compareOutcome,
-  decideDecision,
+  explainDecision,
+  majorityVerdict,
   singleReportSchema,
   type ItemResult,
   type SingleReport,
@@ -90,7 +91,73 @@ async function executeCandidate(config: SingleConfig, item: InputItem): Promise<
   }
 }
 
+/**
+ * Collect the votes error model's verdicts one after another (ADR-0011). A vote
+ * that fails after its last retry ends the item as a judge failure that keeps
+ * the votes completed before it, so every call stays on the record.
+ */
+async function judgeCandidateByVotes(
+  config: SingleConfig,
+  execution: CandidateSuccess,
+  votesPerItem: number,
+): Promise<ItemResult> {
+  const { item, base, candidateOutput } = execution;
+  const votes: { judge: JudgeResult; attempts: AttemptRecord[] }[] = [];
+  for (let vote = 0; vote < votesPerItem; vote += 1) {
+    try {
+      const result = await runWithRetry(
+        () => judgeItem(config.judge, item.input, candidateOutput, item.baseline_output, config.timeoutMs),
+        { maxAttempts: config.retry?.maxAttempts ?? DEFAULT_MAX_ATTEMPTS },
+      );
+      votes.push({ judge: result.value, attempts: result.attempts });
+    } catch (err) {
+      const retryFailure = err instanceof RetryFailure ? err : undefined;
+      const originalError = retryFailure?.originalError ?? err;
+      const judgeAttempts = retryFailure?.attempts ?? [
+        {
+          attempt: 1,
+          outcome: 'error' as const,
+          errorKind: classifyOperationError(originalError).kind,
+          retryable: false,
+        },
+      ];
+      return {
+        ...base,
+        candidate_output: candidateOutput,
+        error: `judge vote ${vote + 1} of ${votesPerItem} failed after ${judgeAttempts.length} attempt(s): ` +
+          `${originalError instanceof Error ? originalError.message : String(originalError)}`,
+        outcome: 'error',
+        errorStage: 'judge',
+        errorKind: classifyOperationError(originalError).kind,
+        pass: false,
+        comparison: 'unpaired',
+        regression: false,
+        attempts: { candidate: execution.candidateAttempts, judge: judgeAttempts },
+        ...(votes.length === 0 ? {} : { votes }),
+      };
+    }
+  }
+  const judge = majorityVerdict(votes.map((vote) => vote.judge));
+  const outcome = judge.pass ? 'pass' : 'fail';
+  const comparison = compareOutcome(item.baseline_label, outcome);
+  return {
+    ...base,
+    candidate_output: candidateOutput,
+    judge,
+    outcome,
+    pass: judge.pass,
+    comparison,
+    regression: comparison === 'regression',
+    trustClass: 'self_reported',
+    attempts: { candidate: execution.candidateAttempts },
+    votes,
+  };
+}
+
 async function judgeCandidate(config: SingleConfig, execution: CandidateSuccess): Promise<ItemResult> {
+  if (config.errorModel.kind === 'votes') {
+    return judgeCandidateByVotes(config, execution, config.errorModel.votesPerItem);
+  }
   const { item, base, candidateOutput } = execution;
   try {
     const result = await runWithRetry(
@@ -190,7 +257,13 @@ export interface RunShadowOptions {
 }
 
 /** Run the full shadow evaluation. Throws on run errors (bad inputs file, etc.). */
-export async function runShadow(config: SingleConfig, options: RunShadowOptions = {}): Promise<SingleReport> {
+export async function runShadow(rawConfig: SingleConfig, options: RunShadowOptions = {}): Promise<SingleReport> {
+  // A programmatic caller may skip parsing; apply the schema defaults it skipped.
+  const config: SingleConfig = {
+    ...rawConfig,
+    availability: rawConfig.availability ?? { candidate: 'missing_evidence' },
+    errorModel: rawConfig.errorModel ?? { kind: 'none' },
+  };
   const now = options.now ?? (() => new Date());
   const startedAt = now().toISOString();
   const inputArtifact = await loadInputArtifact(config.inputs.path, config.inputs.digest);
@@ -323,7 +396,14 @@ export async function runShadow(config: SingleConfig, options: RunShadowOptions 
         reason: 'no_completed_evidence' as const,
       };
   const admissible = trust.status === 'complete' && trust.admissible;
-  const decision = decideDecision(totals, config.thresholds, admissible);
+  const explanation = explainDecision({
+    items,
+    thresholds: config.thresholds,
+    trustAdmissible: admissible,
+    errorModel: config.errorModel,
+    availability: config.availability,
+  });
+  const decision = explanation.decision;
   const report: SingleReport = {
     contract: SINGLE_REPORT_CONTRACT,
     schemaVersion: 1,
@@ -365,6 +445,7 @@ export async function runShadow(config: SingleConfig, options: RunShadowOptions 
       config.scope.id,
       inputArtifact.digest,
     ),
+    decisionBasis: explanation.basis,
     ...(evidence === undefined ? {} : { evidence }),
     items,
   };

@@ -47,10 +47,12 @@ and follow it to set up and run a Dailies release gate in this project.`
 | --- | --- |
 | `promote` | The candidate satisfied the declared policy on the declared evidence scope. |
 | `block` | Complete, admissible evidence shows that the candidate violates policy. |
-| `inconclusive` | Required evidence is missing, failed, or cannot be verified. |
+| `inconclusive` | The evidence cannot settle the decision: it is missing where it matters, failed, or cannot be verified. |
 
 A failed evidence channel produces `inconclusive`. Missing evidence stays
-visible, with the exact precedence documented under [Decision safety](#decision-safety).
+visible, and decides only when no outcome of the missing items could change
+the decision. The exact precedence is documented under
+[Decision safety](#decision-safety).
 
 Dailies runs locally and does not sit on the serving path. It contacts only the
 candidate, judge, or Rubrist endpoints that you explicitly configure.
@@ -320,6 +322,18 @@ This behavior is defined in
 [ADR-0005](docs/decisions/0005-decision-precedence.md) and covered by the
 authored invariant suite. The suite is a correctness gate, not a competitor
 benchmark or a product-superiority claim.
+
+In the single format, an endpoint that is still unavailable after its last
+retry (a timeout, a transport failure, HTTP 429, or HTTP 5xx) leaves its item
+missing rather than failed ([ADR-0012](docs/decisions/0012-availability-versus-integrity-failures.md)).
+The decision rule [`dailies/error-bounds/v1`](docs/error-bounds-v1.md)
+promotes only if the policy holds in the worst case and blocks only if it
+fails in the best case, counting missing items both ways and, when you
+declare one, the judge's error model: declared error rates or repeated judge
+votes ([ADR-0011](docs/decisions/0011-statistical-decision-sufficiency.md)).
+Anything else is `inconclusive`, with a work order naming what would settle
+it. The [seeded decision-correctness gate](docs/decision-correctness-v1.md)
+publishes how often each model is wrong against known truth.
 
 ## Data and security
 

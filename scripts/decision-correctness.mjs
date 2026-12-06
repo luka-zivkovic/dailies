@@ -5,11 +5,12 @@
 // noise, and faults are seeded. Because truth is known, every decision is
 // scored as correct, a false promotion, a false block, or inconclusive.
 //
-// The gate fails on any false promotion, on nondeterminism, or when the
-// measured counts differ from fixtures/decision-correctness/expected-v1.json,
-// the pinned record of today's error rates that docs/decision-correctness-v1.md
-// publishes. Rerun with --write-expected after an intended behavior change and
-// update the doc in the same change.
+// The gate fails on any false promotion, on nondeterminism, on a failed
+// ADR-0011 or ADR-0012 acceptance check, or when the measured counts differ
+// from fixtures/decision-correctness/expected-v1.json, the pinned record of
+// today's error rates that docs/decision-correctness-v1.md publishes. Rerun
+// with --write-expected after an intended behavior change and update the doc
+// in the same change.
 //
 // This is internal correctness evidence. It is not independent, not
 // competitor evidence, and supports no comparative claim.
@@ -20,7 +21,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  explainDecision,
   explainReportDecision,
   parseSingleConfig,
   runShadow,
@@ -63,8 +63,12 @@ const defaults = {
   minPassRate: 0.9,
   maxRegressions: 2,
   maxAttempts: undefined,
+  errorModel: undefined,
+  availability: undefined,
   runs: 20,
 };
+
+const votes = (votesPerItem) => ({ kind: 'votes', votesPerItem });
 
 /** Authored scenarios. `truth` is what a perfect decision on this exact corpus is. */
 const SCENARIOS = [
@@ -82,6 +86,30 @@ const SCENARIOS = [
       n: 100, baselineFail: 8, regress: 6, judgeFlip: flip, truth: 'block',
     },
   ]),
+  // ADR-0011: the same noise with a declared error model. Dailies runs the
+  // votes; each vote flips independently with the stated probability.
+  ...[[3, 0], [3, 0.03], [3, 0.06], [3, 0.1], [5, 0.06], [5, 0.1]].flatMap(([k, flip]) => [
+    {
+      id: `votes${k}-unchanged-f${flip}`,
+      family: 'judge_noise_votes',
+      description: `As noise-unchanged-f${flip}, with ${k} independent judge votes per item.`,
+      n: 100, baselineFail: 8, regress: 0, judgeFlip: flip, errorModel: votes(k), truth: 'promote',
+    },
+    {
+      id: `votes${k}-regressed-f${flip}`,
+      family: 'judge_noise_votes',
+      description: `As noise-regressed-f${flip}, with ${k} independent judge votes per item.`,
+      n: 100, baselineFail: 8, regress: 6, judgeFlip: flip, errorModel: votes(k), truth: 'block',
+    },
+  ]),
+  ...['unchanged', 'regressed'].map((kind) => ({
+    id: `declared-${kind}-f0.03`,
+    family: 'judge_noise_declared',
+    description: `As noise-${kind}-f0.03, with the judge's 3% error rates declared (self_reported).`,
+    n: 100, baselineFail: 8, regress: kind === 'regressed' ? 6 : 0, judgeFlip: 0.03,
+    errorModel: { kind: 'declared', falsePassRate: 0.03, falseFailRate: 0.03 },
+    truth: kind === 'regressed' ? 'block' : 'promote',
+  })),
   {
     id: 'judge-outage-on-wrong-items',
     family: 'evaluator_outage',
@@ -105,6 +133,13 @@ const SCENARIOS = [
     family: 'candidate_availability',
     description: 'As candidate-429-default-retry, with retry.maxAttempts 4.',
     n: 100, baselineFail: 8, regress: 0, candidateTransient429: 0.1, maxAttempts: 4, truth: 'promote',
+  },
+  {
+    id: 'candidate-429-product-failure',
+    family: 'candidate_availability',
+    description: 'As candidate-429-default-retry, with availability.candidate product_failure (the opt-in attribution).',
+    n: 100, baselineFail: 8, regress: 0, candidateTransient429: 0.1,
+    availability: { candidate: 'product_failure' }, truth: 'promote',
   },
 ].map((scenario) => {
   const merged = { ...defaults, ...scenario };
@@ -157,7 +192,10 @@ function startMockServer() {
           res.writeHead(503).end('judge unavailable');
           return;
         }
-        const pass = u01(scenarioId, run, id, 'judge-flip') < scenario.judgeFlip ? !correct : correct;
+        // With votes, every judge call is an independent vote; otherwise a
+        // retried call repeats the item's verdict.
+        const flipSeed = scenario.errorModel?.kind === 'votes' ? [attempt] : [];
+        const pass = u01(scenarioId, run, id, 'judge-flip', ...flipSeed) < scenario.judgeFlip ? !correct : correct;
         res.writeHead(200, { 'content-type': 'application/json' })
           .end(JSON.stringify({ score: pass ? 1 : 0, pass }));
         return;
@@ -172,34 +210,41 @@ function startMockServer() {
   });
 }
 
+/** An item with no verdict because its final attempt was still retryable (ADR-0012). */
+function unavailable(item, availability) {
+  if (item.outcome !== 'error' || item.errorKind === 'protocol') return false;
+  const ledger = item.errorStage === 'candidate' ? item.attempts.candidate : item.attempts.judge;
+  const final = ledger?.at(-1);
+  if (final?.outcome !== 'error' || final.retryable !== true) return false;
+  return item.errorStage !== 'candidate' || (availability?.candidate ?? 'missing_evidence') === 'missing_evidence';
+}
+
 /**
- * Whether the decision is already identified for an inconclusive run that is
- * only missing evaluated items: filling every missing item as passing and as
- * failing gives the same decision. Measures how often CURRENT precedence is
- * more conservative than the evidence requires.
+ * Whether an `inconclusive` run's decision was already identified: every item
+ * is judged or missing, the evidence is admissible, and counting every missing
+ * item as passing and then as failing gives the same decision with the
+ * verdicts taken as true. Computed here by plain counting, independently of
+ * the engine, for runs without an error model; ADR-0012 requires the count to
+ * be zero.
  */
-function identifiedByBounds(report) {
-  const { rule } = explainReportDecision(report);
-  if (rule !== 'evaluator_or_protocol_failure' && rule !== 'incomplete_evaluation') return false;
-  if (report.totals.candidateErrored > 0 || report.totals.protocolErrored > 0) return false;
-  const missing = report.items.filter((item) => item.outcome === 'error');
-  const bound = (missingPass) => {
-    const passed = report.totals.passed + (missingPass ? missing.length : 0);
-    const regressions = report.totals.regressions +
-      (missingPass ? 0 : missing.filter((item) => item.baseline_label === 'pass').length);
-    return explainDecision({
-      ...report.totals,
-      passed,
-      failed: report.totals.total - passed,
-      errored: 0,
-      judgeErrored: 0,
-      evaluated: report.totals.total,
-      evaluationCoverage: 1,
-      passRate: passed / report.totals.total,
-      regressions,
-    }, report.thresholds, true).decision;
+function identifiedByBounds(report, scenario) {
+  if (report.decision !== 'inconclusive' || scenario.errorModel !== undefined) return false;
+  if (!(report.trust.status === 'complete' && report.trust.admissible)) return false;
+  const missing = report.items.filter((item) => unavailable(item, scenario.availability));
+  if (missing.length === 0) return false;
+  if (report.items.some((item) => item.outcome === 'error' && !missing.includes(item))) return false;
+  const decide = (missingPass) => {
+    let passed = 0;
+    let regressions = 0;
+    for (const item of report.items) {
+      const pass = missing.includes(item) ? missingPass : item.pass;
+      if (pass) passed += 1;
+      else if (item.baseline_label === 'pass') regressions += 1;
+    }
+    return passed / report.items.length >= report.thresholds.minPassRate &&
+      regressions <= report.thresholds.maxRegressions ? 'promote' : 'block';
   };
-  return bound(true) === bound(false);
+  return decide(true) === decide(false);
 }
 
 async function runOnce(scenario, run, port, workDir) {
@@ -244,6 +289,8 @@ async function runOnce(scenario, run, port, workDir) {
     concurrency: 8,
     timeoutMs: 5_000,
     ...(scenario.maxAttempts === undefined ? {} : { retry: { maxAttempts: scenario.maxAttempts } }),
+    ...(scenario.errorModel === undefined ? {} : { errorModel: scenario.errorModel }),
+    ...(scenario.availability === undefined ? {} : { availability: scenario.availability }),
     output: { dir: join(dir, 'out') },
   });
   const report = await runShadow(config, { now: () => FIXED_TIME });
@@ -251,9 +298,41 @@ async function runOnce(scenario, run, port, workDir) {
   return {
     decision: report.decision,
     rule,
-    identified: report.decision === 'inconclusive' && identifiedByBounds(report),
-    fingerprint: JSON.stringify([report.decision, report.totals]),
+    identified: identifiedByBounds(report, scenario),
+    workOrders: report.decisionBasis.workOrder.map((entry) =>
+      entry.action === 'reduce_evaluator_error'
+        ? `reduce_evaluator_error(votes=${entry.suggestedVotesPerItem ?? 'none'})`
+        : entry.action),
+    fingerprint: JSON.stringify([report.decision, report.totals, report.decisionBasis]),
   };
+}
+
+const sorted = (record) => Object.fromEntries(Object.entries(record).sort(([a], [b]) => a.localeCompare(b)));
+
+/**
+ * The acceptance tests of ADR-0011 and ADR-0012, checked on every run of the
+ * gate. Each entry names the scenarios it covers and whether they all pass.
+ */
+function acceptanceChecks(scenarios) {
+  const check = (id, rule, covered, holds) => ({
+    id,
+    rule,
+    scenarios: covered.map((entry) => entry.id),
+    passed: covered.length > 0 && covered.every(holds),
+  });
+  const noise = (entry) => Number(entry.id.split('-f').at(-1));
+  return [
+    check('no-false-promotions', 'ADR-0011, ADR-0012: zero false promotions in every scenario.',
+      scenarios, (entry) => entry.counts.falsePromotion === 0),
+    check('votes-false-blocks', 'ADR-0011: at most 5% false blocks in every judge-noise scenario up to 6% noise when a 3-vote model is declared.',
+      scenarios.filter((entry) => entry.family === 'judge_noise_votes' && noise(entry) <= 0.06 && entry.errorModel.votesPerItem >= 3),
+      (entry) => entry.counts.falseBlock <= 0.05 * entry.runs),
+    check('candidate-429-default', 'ADR-0012: no false blocks in the candidate-429 scenarios under the default attribution.',
+      scenarios.filter((entry) => entry.family === 'candidate_availability' && entry.availability === undefined),
+      (entry) => entry.counts.falseBlock === 0),
+    check('identified-runs-decide', 'ADR-0012: no inconclusive run that the gate marks as identified.',
+      scenarios, (entry) => entry.counts.inconclusiveIdentifiedByBounds === 0),
+  ];
 }
 
 function score(truth, decision) {
@@ -272,12 +351,14 @@ async function main() {
     for (const scenario of SCENARIOS) {
       const counts = { correct: 0, falsePromotion: 0, falseBlock: 0, inconclusive: 0, inconclusiveIdentifiedByBounds: 0 };
       const rules = {};
+      const workOrders = {};
       const fingerprints = [];
       for (let run = 0; run < scenario.runs; run += 1) {
         const result = await runOnce(scenario, run, port, workDir);
         counts[score(scenario.truth, result.decision)] += 1;
         if (result.identified) counts.inconclusiveIdentifiedByBounds += 1;
         rules[result.rule] = (rules[result.rule] ?? 0) + 1;
+        for (const order of result.workOrders) workOrders[order] = (workOrders[order] ?? 0) + 1;
         fingerprints.push(result.fingerprint);
       }
       // Determinism: the same seeds must give the same decision and totals.
@@ -295,8 +376,11 @@ async function main() {
         truth: scenario.truth,
         items: scenario.n,
         runs: scenario.runs,
+        ...(scenario.errorModel === undefined ? {} : { errorModel: scenario.errorModel }),
+        ...(scenario.availability === undefined ? {} : { availability: scenario.availability }),
         counts,
-        rules: Object.fromEntries(Object.entries(rules).sort(([a], [b]) => a.localeCompare(b))),
+        rules: sorted(rules),
+        workOrders: sorted(workOrders),
       });
     }
   } finally {
@@ -316,6 +400,7 @@ async function main() {
     : scenarios
       .filter((entry) => JSON.stringify(entry) !== JSON.stringify(expected.scenarios?.find((pinned) => pinned.id === entry.id)))
       .map((entry) => entry.id);
+  const acceptance = acceptanceChecks(scenarios);
   const summary = {
     scenarios: scenarios.length,
     runs: scenarios.reduce((sum, entry) => sum + entry.runs, 0),
@@ -324,7 +409,9 @@ async function main() {
     inconclusive: scenarios.reduce((sum, entry) => sum + entry.counts.inconclusive, 0),
     nondeterministicRepeats: nondeterministic,
     pinMismatches,
-    passed: falsePromotions === 0 && nondeterministic === 0 && pinMismatches.length === 0,
+    acceptance,
+    passed: falsePromotions === 0 && nondeterministic === 0 && pinMismatches.length === 0 &&
+      acceptance.every((entry) => entry.passed),
   };
 
   process.stderr.write('Dailies seeded decision-correctness gate (authored correctness only; not competitor evidence)\n');
@@ -336,7 +423,11 @@ async function main() {
       `${String(c.falseBlock).padStart(10)}  ${String(c.inconclusive).padStart(7)}  (${c.inconclusiveIdentifiedByBounds})\n`,
     );
   }
-  process.stderr.write(`${summary.passed ? 'PASSED' : 'FAILED'}: ${JSON.stringify(summary)}\n`);
+  for (const entry of acceptance) {
+    process.stderr.write(`acceptance ${entry.id}: ${entry.passed ? 'passed' : 'FAILED'} (${entry.scenarios.length} scenarios)\n`);
+  }
+  const { acceptance: _omitted, ...headline } = summary;
+  process.stderr.write(`${summary.passed ? 'PASSED' : 'FAILED'}: ${JSON.stringify(headline)}\n`);
   process.stdout.write(JSON.stringify({ ...measured, summary }, null, 2) + '\n');
   process.exitCode = summary.passed ? 0 : 1;
 }

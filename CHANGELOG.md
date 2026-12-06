@@ -15,6 +15,33 @@ versioning while the public API remains pre-1.0.
   be read by 0.5.0; recreate them with the `contract` identifiers below.
   Set the release date here when the package is published.
 
+- **A single-format decision now accounts for missing evidence and evaluator
+  error** (ADR-0011, ADR-0012, accepted 2026-12-06). The decision rule
+  `dailies/error-bounds/v1` (`docs/error-bounds-v1.md`) promotes only if the
+  policy holds in the worst case consistent with the evidence, blocks only if
+  it fails in the best case, and is otherwise `inconclusive` with a computed
+  work order. With the defaults and complete evidence, decisions are
+  unchanged.
+  - An endpoint that is still unavailable after its last retry (a timeout,
+    a transport failure, HTTP 429, or HTTP 5xx) leaves its item missing,
+    counted both ways. Previously a judge outage was always `inconclusive`
+    and a candidate outage always blocked. `availability.candidate:
+    product_failure` restores the blocking attribution for candidates, and
+    `availability.maxMissingFraction` caps the missing share.
+  - `errorModel` declares how far verdicts are trusted: `none` (the default,
+    stated in the report), `declared` false-pass and false-fail rates
+    (recorded as `self_reported`), or `votes`, where Dailies calls an HTTP
+    judge 3 or 5 times per item and takes the majority. An error model can
+    make a decision `inconclusive` but never reverse it.
+  - `report.json` gains `decisionBasis` (the rule, the precedence row, the
+    resolved error model, the missing items, the bounds, and the work order)
+    and per-item `votes`; `report.md` gains a "Decision basis" section.
+    Report validation recomputes all of it. New exports: `decideWithinBounds`,
+    `consistentTruePasses`, `majorityErrorRate`, `voteErrorUpperBound`,
+    `explainDecision` (now taking the items), and the error-model and
+    availability schemas.
+  - The authored invariant gate has 27 scenarios (54 trials); its candidate
+    transport and timeout scenarios now declare `product_failure`.
 - Clear the dev-only advisories (vite, source-map-js, fast-uri, and the
   vitest mocker): vitest moves to 4.1.12 and the lockfile takes the patched
   transitive versions. `npm audit` reports 0 vulnerabilities. This
@@ -27,12 +54,15 @@ versioning while the public API remains pre-1.0.
   the CLI prints the first evidence error. The npm package now ships the
   suite examples and `scripts/mock-rubrist.mjs`.
 - Add the seeded decision-correctness gate (`npm run decision:correctness`,
-  run in CI). It runs the real single-format engine over 12 seeded-truth
-  scenarios, 240 runs, and fails on any false promotion, on nondeterminism,
-  or when the measured error rates drift from the pinned record that
-  `docs/decision-correctness-v1.md` publishes. Today: 0 false promotions,
-  and 60 false blocks, from judge noise and candidate rate limits. Internal
-  correctness evidence only; it supports no comparative claim.
+  run in CI). It runs the real single-format engine over 27 seeded-truth
+  scenarios, 540 runs, and fails on any false promotion, on nondeterminism,
+  on a failed ADR-0011 or ADR-0012 acceptance check, or when the measured
+  error rates drift from the pinned record that
+  `docs/decision-correctness-v1.md` publishes. Today: 0 false promotions;
+  0 false blocks with 3 or 5 judge votes; the remaining false blocks come
+  from judge noise with no error model declared and from the opt-in
+  `product_failure` attribution. Internal correctness evidence only; it
+  supports no comparative claim.
 - Document the command and HTTP candidate and the HTTP judge wire contracts
   in `docs/http-contracts.md`, with a minimal judge and the failure-to-decision
   mapping. They were previously defined only in the source.
@@ -45,9 +75,9 @@ versioning while the public API remains pre-1.0.
   `reason:` line and `report.md` a "Decided by" line naming the ADR-0005
   precedence row or the failed thresholds, with the counts that triggered it
   (for example, "1 of 1000 candidate executions failed: a candidate execution
-  failure blocks the release"). The explanation is derived from the report's
-  own fields by the same function that makes the decision, so `report.json`
-  is unchanged. `explainDecision` and `explainReportDecision` are exported.
+  failure blocks the release"). The explanation comes from the same function
+  that makes the decision, and `report.json` records its basis.
+  `explainDecision` and `explainReportDecision` are exported.
 - Upgrade the runtime dependency `zod` from 3.25 to 4.6.7 to take the fix for
   GHSA-mrhx-c7xc-m3w5 (memory exhaustion while validating oversized
   constrained collections), which zod 3 does not receive. Validation failures

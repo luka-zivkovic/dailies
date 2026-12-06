@@ -43,10 +43,39 @@ transport failures, HTTP 429, and HTTP 5xx are retried; a non-zero command
 exit, an HTTP 4xx other than 429, and a malformed response are not. Between
 attempts Dailies waits for the endpoint's `Retry-After` when it sends one,
 and otherwise backs off exponentially from 100 ms; either wait is capped at
-5 s. Each item's attempt ledger records every attempt. A candidate call that
-still fails after its last attempt is a candidate execution failure, which
-blocks under ADR-0005; raise `retry.maxAttempts` for rate-limited candidate
-endpoints rather than lowering thresholds.
+5 s. Each item's attempt ledger records every attempt.
+
+## Availability and error model
+
+`availability` declares how a candidate call that is still unavailable after
+its last attempt (a timeout, a transport failure, HTTP 429, or HTTP 5xx)
+counts (ADR-0012):
+
+- `"candidate": "missing_evidence"` (the default): the item is missing. Its
+  true result is unknown, so the decision counts it both ways and decides
+  only if both agree.
+- `"candidate": "product_failure"`: the item is a candidate execution
+  failure, which blocks. Choose this when availability is part of what the
+  release must prove.
+
+A judge call that is still unavailable after its last attempt is always
+missing. The optional `maxMissingFraction` (0 to 1, no default) makes the
+decision `inconclusive` whenever a larger share of items is missing,
+whatever the bounds say.
+
+`errorModel` declares how far the judge's verdicts are trusted (ADR-0011):
+`none` (the default: verdicts are taken as truth, and the report says so),
+`declared` false-pass and false-fail rates, or `votes` with 3 or 5 judge
+calls per item and a majority verdict. `declared` and `votes` require an HTTP
+judge. The decision rule, its statistics, and the work order it computes are
+specified in [`error-bounds-v1.md`](error-bounds-v1.md).
+
+```json
+{
+  "availability": { "candidate": "missing_evidence", "maxMissingFraction": 0.05 },
+  "errorModel": { "kind": "votes", "votesPerItem": 3 }
+}
+```
 
 ## Derived trust contract
 
@@ -91,9 +120,19 @@ The statement bytes are:
 Decision <decision> for <scope-kind> scope <JSON-encoded-scope-id> over exact JSONL input <digest>.
 ```
 
-Complete but inadmissible evidence yields `inconclusive`. Candidate execution
-failure remains a Dailies-owned `block`; evidence transport or protocol
-failure remains `inconclusive`. The precedence is fixed in ADR-0005.
+The report also records `decisionBasis`: the decision rule
+(`dailies/error-bounds/v1`), the precedence row that fired, the resolved
+error model, the availability policy, the missing items, the bounds on the
+true pass count and regressions, and any work order. Under the votes model
+each item keeps every vote in `votes`. Validation recomputes the decision and
+the basis from the items and the recorded configuration.
+
+Complete but inadmissible evidence yields `inconclusive`. A candidate failure
+attributed to the candidate is a Dailies-owned `block`; a protocol failure,
+or a judge failure that is not an availability gap, is `inconclusive`.
+Missing items decide only through the bounds. The precedence is ADR-0005 as
+amended by ADR-0011 and ADR-0012; see
+[`error-bounds-v1.md`](error-bounds-v1.md#precedence).
 
 ## Item outcomes
 

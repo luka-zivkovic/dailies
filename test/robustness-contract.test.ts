@@ -343,14 +343,18 @@ function singleClassificationReport({
   total = 1,
   evaluated = 0,
   trustAdmissible = true,
+  missing = [],
 }: {
   errors?: Array<{ errorStage: 'candidate' | 'judge'; errorKind: SingleReport['items'][number]['errorKind'] }>;
   total?: number;
   evaluated?: number;
   trustAdmissible?: boolean;
+  /** Indices of `errors` that are missing evidence under ADR-0012. */
+  missing?: number[];
 } = {}): SingleReport {
   return {
-    items: errors,
+    items: errors.map((error, index) => ({ id: `error-${index}`, ...error })),
+    decisionBasis: { missingItems: missing.map((index) => `error-${index}`) },
     totals: {
       total,
       evaluated,
@@ -449,6 +453,16 @@ describe('authored invariant classifier truth tables', () => {
     }))).toEqual({
       evidenceState: 'incomplete',
       observationClass: 'candidate_execution_failure',
+      errorKind: 'transport',
+    });
+
+    // A missing candidate is classified like an evidence gap, not a product failure.
+    expect(classifySingleInvariantReport(singleClassificationReport({
+      errors: [{ errorStage: 'candidate', errorKind: 'transport' }],
+      missing: [0],
+    }))).toEqual({
+      evidenceState: 'incomplete',
+      observationClass: 'evidence_transport_failure',
       errorKind: 'transport',
     });
 

@@ -1,8 +1,10 @@
 # ADR-0011: Evidence sufficiency accounts for evaluator error
 
-Status: **Proposed**
+Status: **Accepted**
 
 Date: 2026-12-06
+
+Decision owner: Luka Živković (founder).
 
 ## Context
 
@@ -49,7 +51,13 @@ The accepted ADRs already point at the fix without fixing it:
   items, not sampling error, and accounting for it makes no claim beyond the
   scope.
 
-## Decision (proposed)
+## Decision
+
+The founder accepted this ADR on 2026-12-06 with the recommended answer to
+each review question. In the founder's words: "For needs your decision, go
+with recommended". The answers, and the implementation choices derived from
+them, are recorded under [Founder decision](#founder-decision) below. The
+text from here to that section is the proposal as accepted.
 
 ### 1. Sufficiency includes evaluator error
 
@@ -140,14 +148,47 @@ extended with the error-model scenarios, shows:
 - ADR-0004's repeated-trial rule gets its first concrete form; ADR-0005 gains
   a row.
 
-## Open questions for founder review
+## Founder decision
 
-1. Should the default stay **None** (today's behavior, now stated), or should
-   a criterion without an error model be unable to `block` on a margin
-   smaller than some declared tolerance?
-2. Which interval end, and which confidence level, does the calibrated model
-   use by default?
-3. Does Dailies execute repeated votes itself for HTTP judges, or is vote
-   execution always the evidence provider's job (ADR-0002)?
-4. Are errors correlated with item difficulty in scope for v1, or a declared
-   limitation?
+Answers to the review questions, as recommended and accepted on 2026-12-06:
+
+1. **The default stays `none`, stated.** A criterion without an error model
+   decides on its observed verdicts as before, and the report records
+   `errorModel: { "kind": "none" }` and says the decision assumes an
+   error-free evaluator. A tolerance-based restriction on blocking is not
+   adopted: the decision-correctness gate publishes what `none` costs, and
+   the customer chooses.
+2. **The calibrated model is deferred to the suite format.** Calibration
+   artifacts bind an evaluator identity there, and the single format has no
+   calibration input. When built, the calibrated model uses the
+   conservative end of each recall's interval at the artifact's own interval
+   level. Until then the single format offers `none`, `declared`, and
+   `votes`.
+3. **Dailies executes the votes for HTTP judges.** It calls the judge K times
+   per item (K is 3 or 5), records every vote, and takes the majority. For a
+   Rubrist evaluator, repeated trials remain the evidence provider's job
+   (ADR-0002).
+4. **Correlated and difficulty-dependent errors are a declared v1
+   limitation.** The votes model assumes independent votes, and the rule
+   document and reports say that agreement is not calibration.
+
+Implementation choices derived from the decision, recorded so they can be
+revisited:
+
+- **Scope.** The rule is implemented in the single format only. The suite
+  format's precedence is unchanged; extending the rule to it, with the
+  calibrated model, is TARGET work.
+- **Contract.** `dailies/single-config/v1` gains `errorModel` and
+  `dailies/single-report/v1` gains `decisionBasis` and per-item `votes`.
+  Neither contract has been published (they first ship in 0.5.0), so the
+  fields are added to v1 in place rather than as a version change.
+- **Rule.** [`dailies/error-bounds/v1`](../error-bounds-v1.md) uses a
+  two-sided 95% normal interval with a continuity correction for the
+  consistent true counts, and a Wilson upper bound on the share of split
+  items for the vote error. The bounds always contain the observed counts,
+  so an error model can make a decision `inconclusive` but never reverse it.
+- **Acceptance.** The seeded decision-correctness gate checks this ADR's
+  acceptance test on every run. As accepted: zero false promotions in all 27
+  scenarios, zero false blocks with 3 votes at up to 10% noise, and the
+  `inconclusive` rates and work orders pinned and published in
+  [`decision-correctness-v1.md`](../decision-correctness-v1.md).

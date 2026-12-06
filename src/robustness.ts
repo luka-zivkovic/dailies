@@ -291,7 +291,12 @@ export function classifySingleInvariantReport(report: SingleReport): AuthoredInv
       errorKind: 'protocol',
     };
   }
-  const candidateError = report.items.find((item) => item.errorStage === 'candidate');
+  // A candidate availability failure is missing evidence unless policy makes
+  // it a product failure (ADR-0012); it is then classified like a judge gap.
+  const missing = new Set(report.decisionBasis.missingItems);
+  const candidateError = report.items.find(
+    (item) => item.errorStage === 'candidate' && !missing.has(item.id),
+  );
   if (candidateError !== undefined) {
     return {
       evidenceState: 'incomplete',
@@ -299,7 +304,7 @@ export function classifySingleInvariantReport(report: SingleReport): AuthoredInv
       errorKind: candidateError.errorKind ?? 'unknown',
     };
   }
-  const judgeError = report.items.find((item) => item.errorStage === 'judge');
+  const judgeError = report.items.find((item) => item.errorStage !== undefined);
   if (judgeError !== undefined) {
     const kind = judgeError.errorKind ?? 'unknown';
     let observationClass: AuthoredInvariantClassification['observationClass'];

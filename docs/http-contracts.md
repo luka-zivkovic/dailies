@@ -23,7 +23,8 @@ retried as described in [single-format.md](single-format.md#configuration-contra
   the item a candidate execution failure, which blocks the release
   (ADR-0005, row 2).
 - A call that outlives `timeoutMs` is killed with `SIGKILL` and recorded as a
-  `timeout`, which is retried.
+  `timeout`, which is retried. A timeout on the last attempt is an
+  availability failure (see below).
 
 ## HTTP candidate
 
@@ -91,18 +92,26 @@ report keeps the class visible either way.
 
 ## Failure mapping
 
-| What happened | Error kind | Retried | Effect on the decision |
+| What happened | Error kind | Retried | Effect on the decision after the last attempt |
 | --- | --- | --- | --- |
-| Timeout | `timeout` | yes | candidate: blocks; judge: inconclusive |
-| Connection refused, DNS, reset | `transport` | yes | candidate: blocks; judge: inconclusive |
-| HTTP 429 or 5xx | `http` | yes, honoring `Retry-After` up to 5 s | candidate: blocks; judge: inconclusive |
+| Timeout | `timeout` | yes | missing item (candidate under `product_failure`: blocks) |
+| Connection refused, DNS, reset | `transport` | yes | missing item (candidate under `product_failure`: blocks) |
+| HTTP 429 or 5xx | `http` | yes, honoring `Retry-After` up to 5 s | missing item (candidate under `product_failure`: blocks) |
 | Other HTTP 4xx | `http` | no | candidate: blocks; judge: inconclusive |
 | Non-zero command exit | `execution` | no | blocks |
 | Response breaks the contract above | `protocol` | no | inconclusive |
 
-"Blocks" and "inconclusive" are the ADR-0005 precedence rows; the report's
-"Decided by" line names the row that fired and its counts. Every attempt is
-recorded in the item's attempt ledger.
+The first three rows are availability failures (ADR-0012). A missing item's
+true result is unknown, so the decision counts it both ways and decides only
+if both agree; otherwise it is `inconclusive` with a work order naming the
+items to rerun ([error-bounds-v1.md](error-bounds-v1.md)). Whether a
+candidate availability failure is missing or blocks is the configuration's
+`availability.candidate`; the default is `missing_evidence`.
+
+"Blocks" and "inconclusive" are the ADR-0005 precedence rows as amended; the
+report's "Decided by" line names the row that fired and its counts, and
+`decisionBasis` records it. Every attempt is recorded in the item's attempt
+ledger; under the votes error model, each vote has its own.
 
 ## Minimal judge
 
