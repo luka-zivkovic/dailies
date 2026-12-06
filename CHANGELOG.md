@@ -15,6 +15,10 @@ versioning while the public API remains pre-1.0.
   be read by 0.5.0; recreate them with the `contract` identifiers below.
   Set the release date here when the package is published.
 
+- Clear the dev-only advisories (vite, source-map-js, fast-uri, and the
+  vitest mocker): vitest moves to 4.1.12 and the lockfile takes the patched
+  transitive versions. `npm audit` reports 0 vulnerabilities. This
+  supersedes Dependabot PRs #29 to #32.
 - Smaller CLI fixes from the 2026-12-05 audit: `dailies --version` prints
   the installed version; an input digest mismatch says how to re-pin the
   corpus with `dailies digest`; an inadmissible-evidence message names the
