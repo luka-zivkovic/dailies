@@ -21,3 +21,5 @@ Status meanings:
 - [0008 — Consume Rubrist v2 evidence and restart at a v1 launch baseline](0008-rubrist-v2-evidence-and-launch-baseline.md) — Accepted; its format decision is recorded in ADR-0010
 - [0009 — An abstained Rubrist outcome counts as not passing](0009-abstained-rubrist-outcomes.md) — Accepted
 - [0010 — Two formats with named identifiers at the launch baseline](0010-two-formats-at-launch.md) — Accepted
+- [0011 — Evidence sufficiency accounts for evaluator error](0011-statistical-decision-sufficiency.md) — Proposed
+- [0012 — Availability failures are bounded missing evidence, not integrity failures](0012-availability-versus-integrity-failures.md) — Proposed

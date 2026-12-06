@@ -43,7 +43,12 @@ The local CLI is the current product surface. It:
   runner, CLI, report-parser, and policy seams. The gate is internal
   correctness evidence only, requires zero false promotions plus exact
   Dailies-oracle agreement, and is explicitly forbidden from supporting a
-  competitor claim.
+  competitor claim; and
+- runs a seeded decision-correctness gate that scores the single-format
+  decision against known truth under judge noise, evaluator outages, and
+  candidate rate limits, requires zero false promotions, and pins the
+  measured false-block and inconclusive rates so they cannot drift
+  unrecorded. It is likewise authored correctness evidence only.
 
 The CLI is also the demand probe. Improve the integrity and usefulness of this
 loop before committing to a hosted control plane or serving integration.
@@ -89,6 +94,19 @@ import-only Promptfoo, DeepEval, and Braintrust result adapters as
 `self_reported` evidence. It is **Proposed**, so no dependent runtime,
 configuration kind, or example belongs in the repository until it is
 accepted. The adapters would be evidence intake, not gate-5 comparator work.
+
+[ADR-0011](docs/decisions/0011-statistical-decision-sufficiency.md) proposes
+that evidence sufficiency account for evaluator error (calibrated, repeated
+vote, or declared error models), adding an "insufficient to decide" row to
+the ADR-0005 precedence and a computed work order for every `inconclusive`.
+[ADR-0012](docs/decisions/0012-availability-versus-integrity-failures.md)
+proposes separating availability failures from integrity failures, bounding
+missing items instead of always stalling, and letting policy attribute
+candidate rate limits and outages. Both amend accepted semantics (ADR-0004,
+ADR-0005, and charter principle 8), so no dependent runtime belongs in the
+repository until they are accepted. Their acceptance tests are scenarios in
+the [seeded decision-correctness gate](docs/decision-correctness-v1.md),
+which already records today's error rates.
 
 ## Demand-gated future
 
