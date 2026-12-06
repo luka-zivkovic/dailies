@@ -316,6 +316,7 @@ describe('criterion suite runner', () => {
         ['abstentions relabeled as fails', relabel('fail')],
         ['abstentions relabeled as passes', relabel('pass')],
         ['abstained count zeroed', (candidate) => { candidate.criteria[0].totals.abstained = 0; }],
+        ['resolved admissible classes omitted', (candidate) => { delete candidate.trustPolicy.admissibleClasses; }],
         ['abstention left unpaired', (candidate) => {
           candidate.criteria[0].items[0].comparison = 'unpaired';
           candidate.criteria[0].items[0].regression = false;

@@ -595,7 +595,7 @@ function verifySuiteReport(report: SuiteReport): void {
 export const suiteReportSchema = z.unknown().transform((raw, ctx): SuiteReport => {
   const parsed = suiteReportShapeSchema.safeParse(raw);
   if (!parsed.success) {
-    for (const issue of parsed.error.issues) ctx.addIssue(issue);
+    for (const issue of parsed.error.issues) ctx.addIssue({ ...issue });
     return z.NEVER;
   }
   try {

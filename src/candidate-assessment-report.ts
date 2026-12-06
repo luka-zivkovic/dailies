@@ -64,7 +64,7 @@ const suiteScopeSchema = z.object({
   };
   const parsed = scopeConfigSchema.safeParse(declared);
   if (!parsed.success) {
-    for (const issue of parsed.error.issues) ctx.addIssue(issue);
+    for (const issue of parsed.error.issues) ctx.addIssue({ ...issue });
   }
 });
 
@@ -72,7 +72,7 @@ const candidateItemSchema = z.object({
   id: z.string().min(1),
   input: z.string(),
   baseline_output: z.string().optional(),
-  baseline_labels: z.record(z.enum(['pass', 'fail'])).optional(),
+  baseline_labels: z.record(z.string(), z.enum(['pass', 'fail'])).optional(),
   status: z.enum(['success', 'error']),
   candidate_output: z.string().optional(),
   error: z.string().optional(),
@@ -241,9 +241,21 @@ const executionPolicySchema = z.object({
 // Reports must retain the resolved classes explicitly. The preliminary shape
 // prevents the configuration schema's default from accepting an omitted audit
 // field, while the shared schema remains the single source of policy rules.
-const reportTrustPolicySchema = z.object({
-  admissibleClasses: z.unknown(),
-}).passthrough().pipe(trustPolicySchema);
+const reportTrustPolicySchema = z.unknown().superRefine((raw, ctx) => {
+  if (
+    typeof raw !== 'object' || raw === null || Array.isArray(raw) ||
+    !Object.prototype.hasOwnProperty.call(raw, 'admissibleClasses') ||
+    (raw as { admissibleClasses?: unknown }).admissibleClasses === undefined
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['admissibleClasses'],
+      message: 'a report must record its resolved admissible trust classes',
+      // Fatal: report-level checks must never run against a defaulted policy.
+      continue: false,
+    });
+  }
+}).pipe(trustPolicySchema);
 
 const candidateAssessmentReportShapeSchema = z.object({
   startedAt: z.string().datetime({ offset: true }),

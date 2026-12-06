@@ -102,7 +102,7 @@ export const candidateConfigSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('http'),
     url: z.string().url(),
-    headers: z.record(z.string()).optional(),
+    headers: z.record(z.string(), z.string()).optional(),
     /**
      * Request body with an `{input}` placeholder. The placeholder is replaced
      * with the JSON-encoded input (quotes included), e.g. `{"prompt": {input}}`.
@@ -115,7 +115,7 @@ export const judgeConfigSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('http'),
     url: z.string().url(),
-    headers: z.record(z.string()).optional(),
+    headers: z.record(z.string(), z.string()).optional(),
   }).strict(),
   z.object({
     type: z.literal('exact-match'),
@@ -125,7 +125,7 @@ export const judgeConfigSchema = z.discriminatedUnion('type', [
     /** Base URL for the Rubrist API, without an endpoint-specific suffix. */
     url: z.string().url(),
     /** API authentication and any deployment-specific request headers. */
-    headers: z.record(z.string()).optional(),
+    headers: z.record(z.string(), z.string()).optional(),
     /** Immutable Rubrist judging skill version used to produce the evidence. */
     skillVersionId: z.string().min(1),
     pollIntervalMs: z

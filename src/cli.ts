@@ -2,6 +2,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { Command } from 'commander';
+import { z } from 'zod';
 import {
   parseSuiteConfig,
   type SuiteConfig,
@@ -167,6 +168,9 @@ main()
     process.exitCode = code;
   })
   .catch((err: unknown) => {
-    console.error(`dailies error: ${err instanceof Error ? err.message : String(err)}`);
+    const message = err instanceof z.ZodError
+      ? `validation failed\n${z.prettifyError(err)}`
+      : err instanceof Error ? err.message : String(err);
+    console.error(`dailies error: ${message}`);
     process.exitCode = EXIT_RUN_ERROR;
   });

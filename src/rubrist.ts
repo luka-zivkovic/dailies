@@ -49,7 +49,7 @@ const rubristOperationAttemptsSchema = z
     if (attempts.length === 0) return;
     const ledger = attemptLedgerSchema.safeParse(attempts);
     if (!ledger.success) {
-      for (const issue of ledger.error.issues) ctx.addIssue(issue);
+      for (const issue of ledger.error.issues) ctx.addIssue({ ...issue });
     }
   });
 

@@ -5,6 +5,14 @@ versioning while the public API remains pre-1.0.
 
 ## Unreleased
 
+- Upgrade the runtime dependency `zod` from 3.25 to 4.6.7 to take the fix for
+  GHSA-mrhx-c7xc-m3w5 (memory exhaustion while validating oversized
+  constrained collections), which zod 3 does not receive. Validation failures
+  now print one readable line per problem with its path instead of a raw JSON
+  issue list, and numbers must be finite. A candidate-assessment report that
+  omits its resolved `trustPolicy.admissibleClasses` is now refused, as the
+  schema always intended; zod 3 had silently filled in the configuration
+  default.
 - The GitHub Action no longer lets a configuration or run error pass CI as a
   warning. The CLI exits 2 both for an inconclusive decision and for an error
   that writes no report; with `fail-on-inconclusive: false` the action now

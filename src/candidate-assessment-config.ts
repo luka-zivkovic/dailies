@@ -16,7 +16,7 @@ export const suiteInputItemSchema = z.object({
   id: z.string().min(1),
   input: z.string(),
   baseline_output: z.string().optional(),
-  baseline_labels: z.record(z.enum(['pass', 'fail'])).optional(),
+  baseline_labels: z.record(z.string(), z.enum(['pass', 'fail'])).optional(),
 }).strict().superRefine((item, ctx) => {
   if (item.baseline_labels !== undefined) {
     for (const key of Object.keys(item.baseline_labels)) {
@@ -34,7 +34,7 @@ export const suiteInputItemSchema = z.object({
 export const suiteProviderConfigSchema = z.object({
   type: z.literal('rubrist'),
   url: z.string().url(),
-  headers: z.record(z.string()).optional(),
+  headers: z.record(z.string(), z.string()).optional(),
   pollIntervalMs: z.number().int().min(1).max(MAX_RUBRIST_POLL_INTERVAL_MS)
     .default(DEFAULT_RUBRIST_POLL_INTERVAL_MS),
   evidenceDeadlineMs: z.number().int().min(1).max(MAX_RUBRIST_POLL_TIMEOUT_MS)
