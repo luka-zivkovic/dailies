@@ -35,6 +35,7 @@
     "build": "tsc",
     "examples:build": "npm run build --silent && node scripts/build-examples.mjs",
     "invariant:batch6": "npm run build --silent && node scripts/invariant-robustness.mjs",
+    "decision:correctness": "npm run build --silent && node scripts/decision-correctness.mjs > /dev/null",
     "pretest": "npm run build",
     "test": "vitest run",
     "prepublishOnly": "npm test"

@@ -1,0 +1,227 @@
+{
+  "gate": "dailies/seeded-decision-correctness/v1",
+  "evidenceClass": "authored_correctness_only",
+  "comparativeClaim": "forbidden",
+  "scenarios": [
+    {
+      "id": "noise-unchanged-f0",
+      "family": "judge_noise",
+      "description": "Unchanged candidate (true pass rate 92%), judge flips 0% of verdicts.",
+      "truth": "promote",
+      "items": 100,
+      "runs": 20,
+      "counts": {
+        "correct": 20,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "policy_satisfied": 20
+      }
+    },
+    {
+      "id": "noise-regressed-f0",
+      "family": "judge_noise",
+      "description": "Candidate with 6 true regressions (true pass rate 86%), judge flips 0% of verdicts.",
+      "truth": "block",
+      "items": 100,
+      "runs": 20,
+      "counts": {
+        "correct": 20,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "policy_violation": 20
+      }
+    },
+    {
+      "id": "noise-unchanged-f0.03",
+      "family": "judge_noise",
+      "description": "Unchanged candidate (true pass rate 92%), judge flips 3% of verdicts.",
+      "truth": "promote",
+      "items": 100,
+      "runs": 20,
+      "counts": {
+        "correct": 9,
+        "falsePromotion": 0,
+        "falseBlock": 11,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "policy_satisfied": 9,
+        "policy_violation": 11
+      }
+    },
+    {
+      "id": "noise-regressed-f0.03",
+      "family": "judge_noise",
+      "description": "Candidate with 6 true regressions (true pass rate 86%), judge flips 3% of verdicts.",
+      "truth": "block",
+      "items": 100,
+      "runs": 20,
+      "counts": {
+        "correct": 20,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "policy_violation": 20
+      }
+    },
+    {
+      "id": "noise-unchanged-f0.06",
+      "family": "judge_noise",
+      "description": "Unchanged candidate (true pass rate 92%), judge flips 6% of verdicts.",
+      "truth": "promote",
+      "items": 100,
+      "runs": 20,
+      "counts": {
+        "correct": 1,
+        "falsePromotion": 0,
+        "falseBlock": 19,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "policy_satisfied": 1,
+        "policy_violation": 19
+      }
+    },
+    {
+      "id": "noise-regressed-f0.06",
+      "family": "judge_noise",
+      "description": "Candidate with 6 true regressions (true pass rate 86%), judge flips 6% of verdicts.",
+      "truth": "block",
+      "items": 100,
+      "runs": 20,
+      "counts": {
+        "correct": 20,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "policy_violation": 20
+      }
+    },
+    {
+      "id": "noise-unchanged-f0.1",
+      "family": "judge_noise",
+      "description": "Unchanged candidate (true pass rate 92%), judge flips 10% of verdicts.",
+      "truth": "promote",
+      "items": 100,
+      "runs": 20,
+      "counts": {
+        "correct": 0,
+        "falsePromotion": 0,
+        "falseBlock": 20,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "policy_violation": 20
+      }
+    },
+    {
+      "id": "noise-regressed-f0.1",
+      "family": "judge_noise",
+      "description": "Candidate with 6 true regressions (true pass rate 86%), judge flips 10% of verdicts.",
+      "truth": "block",
+      "items": 100,
+      "runs": 20,
+      "counts": {
+        "correct": 20,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "policy_violation": 20
+      }
+    },
+    {
+      "id": "judge-outage-on-wrong-items",
+      "family": "evaluator_outage",
+      "description": "Regressed candidate (12 regressions); the judge is down for 70% of wrong items and 2% of correct ones, and flips 3%.",
+      "truth": "block",
+      "items": 100,
+      "runs": 20,
+      "counts": {
+        "correct": 0,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 20,
+        "inconclusiveIdentifiedByBounds": 20
+      },
+      "rules": {
+        "evaluator_or_protocol_failure": 20
+      }
+    },
+    {
+      "id": "judge-transient-503",
+      "family": "evaluator_outage",
+      "description": "Unchanged candidate over 200 items; each judge attempt fails with HTTP 503 with probability 5%.",
+      "truth": "promote",
+      "items": 200,
+      "runs": 20,
+      "counts": {
+        "correct": 14,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 6,
+        "inconclusiveIdentifiedByBounds": 6
+      },
+      "rules": {
+        "evaluator_or_protocol_failure": 6,
+        "policy_satisfied": 14
+      }
+    },
+    {
+      "id": "candidate-429-default-retry",
+      "family": "candidate_availability",
+      "description": "Unchanged candidate; each candidate attempt is rate-limited (HTTP 429, Retry-After: 0) with probability 10%; default retry.",
+      "truth": "promote",
+      "items": 100,
+      "runs": 20,
+      "counts": {
+        "correct": 10,
+        "falsePromotion": 0,
+        "falseBlock": 10,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "candidate_execution_failure": 10,
+        "policy_satisfied": 10
+      }
+    },
+    {
+      "id": "candidate-429-four-attempts",
+      "family": "candidate_availability",
+      "description": "As candidate-429-default-retry, with retry.maxAttempts 4.",
+      "truth": "promote",
+      "items": 100,
+      "runs": 20,
+      "counts": {
+        "correct": 20,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "policy_satisfied": 20
+      }
+    }
+  ]
+}

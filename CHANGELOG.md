@@ -5,6 +5,13 @@ versioning while the public API remains pre-1.0.
 
 ## Unreleased
 
+- Add the seeded decision-correctness gate (`npm run decision:correctness`,
+  run in CI). It runs the real single-format engine over 12 seeded-truth
+  scenarios, 240 runs, and fails on any false promotion, on nondeterminism,
+  or when the measured error rates drift from the pinned record that
+  `docs/decision-correctness-v1.md` publishes. Today: 0 false promotions,
+  and 60 false blocks, from judge noise and candidate rate limits. Internal
+  correctness evidence only; it supports no comparative claim.
 - Document the command and HTTP candidate and the HTTP judge wire contracts
   in `docs/http-contracts.md`, with a minimal judge and the failure-to-decision
   mapping. They were previously defined only in the source.

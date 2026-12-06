@@ -26,3 +26,4 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npm run invariant:batch6
+      - run: npm run decision:correctness
