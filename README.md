@@ -261,7 +261,7 @@ See the [bundled configuration](fixtures/dailies.config.json) and
 | --- | --- | --- |
 | Built-in exact match | `deterministic` | Reproducible baseline comparisons without an external judge. |
 | Verified Rubrist receipt | `verified` | Governed evaluator evidence with pinned identity, coverage, and digests. |
-| Generic HTTP judge | `self_reported` | Migration and custom integrations without a verifiable evidence envelope. |
+| Generic HTTP judge | `self_reported` | Migration and custom integrations without a verifiable evidence envelope. Wire format: [docs/http-contracts.md](docs/http-contracts.md). |
 
 Verified and deterministic evidence are admissible by default. A generic HTTP
 judge cannot independently promote a release unless the customer policy
@@ -272,8 +272,9 @@ admits the evidence; it does not upgrade its trust class.
 
 If you already run Promptfoo, DeepEval, or Braintrust, Dailies can gate on
 those results today only through the generic HTTP judge: a small service you
-own calls your platform for each item and returns its pass/fail. That evidence
-is `self_reported`, so it needs the explicit override described above.
+own calls your platform for each item and returns its pass/fail in the
+[HTTP judge contract](docs/http-contracts.md#http-judge). That evidence is
+`self_reported`, so it needs the explicit override described above.
 
 Native result-file adapters are **proposed, not implemented**.
 [ADR-0006](docs/decisions/0006-third-party-eval-result-intake.md) records the

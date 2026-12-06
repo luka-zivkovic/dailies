@@ -42,6 +42,12 @@ Every result carries a trust class, and the report keeps them distinct:
 
 The starter config admits only `deterministic` evidence.
 
+To wire a real candidate or an HTTP judge, follow the request and response
+shapes in
+[docs/http-contracts.md](https://github.com/luka-zivkovic/dailies/blob/main/docs/http-contracts.md);
+it includes a minimal judge to start from and says which failures block and
+which leave the run inconclusive.
+
 ## 3. Run the evaluation
 
 ```sh

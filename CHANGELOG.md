@@ -5,6 +5,9 @@ versioning while the public API remains pre-1.0.
 
 ## Unreleased
 
+- Document the command and HTTP candidate and the HTTP judge wire contracts
+  in `docs/http-contracts.md`, with a minimal judge and the failure-to-decision
+  mapping. They were previously defined only in the source.
 - The single format takes an optional `retry.maxAttempts` (1 to 5; default
   2, unchanged) for candidate and judge calls. Only timeouts, transport
   failures, HTTP 429, and HTTP 5xx are retried, honoring `Retry-After` up to
