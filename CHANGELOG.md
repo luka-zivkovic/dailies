@@ -5,6 +5,16 @@ versioning while the public API remains pre-1.0.
 
 ## Unreleased
 
+## 0.5.0 — prepared 2026-12-06, not yet published
+
+- Align the npm package, GitHub Action default, and plugin at 0.5.0 so the
+  README matches what `npx dailies` installs. This pre-1.0 breaking release
+  ships the unversioned public names and the two named formats (ADR-0010),
+  Rubrist v2 evidence (ADR-0008), and abstention-as-not-passing (ADR-0009),
+  plus the fixes below. Configurations and reports written for 0.4.0 can't
+  be read by 0.5.0; recreate them with the `contract` identifiers below.
+  Set the release date here when the package is published.
+
 - Add the seeded decision-correctness gate (`npm run decision:correctness`,
   run in CI). It runs the real single-format engine over 12 seeded-truth
   scenarios, 240 runs, and fails on any false promotion, on nondeterminism,
