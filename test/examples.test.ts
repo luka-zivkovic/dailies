@@ -1,5 +1,7 @@
 import { spawn, execFile, type ChildProcess } from 'node:child_process';
 import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -143,6 +145,22 @@ describe('fixtures/examples', () => {
       }
     }
     expect(await readFile(join(outDir, 'report.md'), 'utf8')).toContain('PROMOTE');
+  });
+
+  it('suite report names the evidence error instead of a 0% pass rate when the provider is down', async () => {
+    // Reserve a port, then free it, so nothing is listening there.
+    const probe = createServer();
+    await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
+    const { port } = probe.address() as AddressInfo;
+    await new Promise<void>((resolve) => probe.close(() => resolve()));
+    const configPath = await stageExample('suite', `http://127.0.0.1:${port}`);
+    const result = await runCli(configPath);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain('First evidence error: Rubrist batch submit transport failed');
+    const markdown = await readFile(join(dirname(configPath), 'dailies-out', 'report.md'), 'utf8');
+    expect(markdown).toContain('- Candidate evidence: **integrity_failure** (0/3 items evaluated); not a pass rate');
+    expect(markdown).toContain('- Evidence error: Rubrist batch submit transport failed');
+    expect(markdown).not.toContain('Candidate pass rate: 0.0%');
   });
 
   it('suite blocks when the stub scripts a failing criterion', async () => {

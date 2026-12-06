@@ -115,6 +115,16 @@ node dist/cli.js --config fixtures/examples/suite/dailies.config.json
 node dist/cli.js --config fixtures/examples/suite-calibrated/dailies.config.json
 ```
 
+The npm package ships the same examples and stub, so you can run them
+without cloning. Copy them out first, because each run writes its report next
+to its config:
+
+```sh
+cp -r node_modules/dailies/fixtures/examples dailies-examples
+node node_modules/dailies/scripts/mock-rubrist.mjs --manifest dailies-examples/suite/suite-manifest.json &
+npx dailies --config dailies-examples/suite/dailies.config.json
+```
+
 A `promote` from these examples demonstrates the report format only; the
 stub is not an evaluator.
 

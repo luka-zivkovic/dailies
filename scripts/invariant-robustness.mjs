@@ -590,7 +590,9 @@ async function runSingleCliFixture(tampered) {
     const measuredCandidateCalls = await countLogLines(callLogPath);
     if (tampered) {
       const exactStderr = `dailies error: input artifact digest mismatch: expected ` +
-        `${config.inputs.digest}, observed ${sha256Bytes(inputBytes)}\n`;
+        `${config.inputs.digest}, observed ${sha256Bytes(inputBytes)}\n` +
+        `hint: the corpus changed since its digest was pinned. If the edit is intended, ` +
+        `run \`dailies digest --config ${configPath}\` to re-pin it; otherwise restore the corpus.\n`;
       if (cli.stderr !== exactStderr) {
         throw new Error(`packaged CLI digest-mismatch stderr changed: ${JSON.stringify(cli.stderr)}`);
       }

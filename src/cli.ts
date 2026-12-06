@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { Command } from 'commander';
 import { z } from 'zod';
@@ -21,6 +22,24 @@ import { formatDigestSyncResult, syncInputDigest } from './digest.js';
 
 /** `dailies digest --check` exit status when the config does not match its input artifact. */
 const EXIT_DIGEST_MISMATCH = 1;
+
+/** The installed package version, read from the package's own manifest. */
+const PACKAGE_VERSION = (createRequire(import.meta.url)('../package.json') as { version: string }).version;
+
+/** The configuration path of the current run, used only to make error hints copyable. */
+let activeConfigPath: string | undefined;
+
+/** Append the next step to errors whose fix is a known command. */
+function withHint(message: string): string {
+  if (/input artifact digest mismatch/.test(message)) {
+    const config = activeConfigPath ?? '<config>';
+    return (
+      `${message}\nhint: the corpus changed since its digest was pinned. If the edit is intended, ` +
+      `run \`dailies digest --config ${config}\` to re-pin it; otherwise restore the corpus.`
+    );
+  }
+  return message;
+}
 
 function resolveFrom(baseDir: string, p: string): string {
   return isAbsolute(p) ? p : resolve(baseDir, p);
@@ -87,10 +106,16 @@ async function runConfiguredRelease(configPath: string): Promise<number> {
 
   if (report.decision === 'inconclusive') {
     if (report.contract === SUITE_REPORT_CONTRACT) {
+      const evidenceError = report.candidateAssessment.status === 'completed'
+        ? report.candidateAssessment.report.criteria.find((entry) => entry.evidence.error !== undefined)
+          ?.evidence.error
+        : undefined;
       console.error(
         `dailies inconclusive: release policy stopped at ` +
           `${report.decisionPrecedence}. Incomplete or unverifiable required evidence is not a ` +
-          `decision on the candidate. Exiting ${EXIT_RUN_ERROR} (run error).`,
+          `decision on the candidate.` +
+          (evidenceError === undefined ? '' : ` First evidence error: ${evidenceError}.`) +
+          ` Exiting ${EXIT_RUN_ERROR} (run error).`,
       );
     } else {
       const { totals } = report;
@@ -101,8 +126,12 @@ async function runConfiguredRelease(configPath: string): Promise<number> {
       ) {
         console.error(
           `dailies inconclusive: complete ${report.trust.class} evidence is not admitted by ` +
-            `the configured trust policy. Record an explicit policy override where appropriate. ` +
-            `Exiting ${EXIT_RUN_ERROR} (run error).`,
+            `the configured trust policy. To admit it deliberately, add "${report.trust.class}" to ` +
+            `trustPolicy.admissibleClasses` +
+            (report.trust.class === 'self_reported'
+              ? ` and record why in trustPolicy.selfReportedOverride.reason`
+              : '') +
+            `. Exiting ${EXIT_RUN_ERROR} (run error).`,
         );
       } else {
         console.error(
@@ -124,6 +153,7 @@ async function main(): Promise<number> {
     .description(
       'Evaluate an AI release candidate and emit a promote/block/inconclusive report',
     )
+    .version(PACKAGE_VERSION, '-V, --version', 'print the installed dailies version')
     .option('--config <path>', 'path to a Dailies JSON configuration');
 
   program
@@ -145,6 +175,7 @@ async function main(): Promise<number> {
     .requiredOption('--config <path>', 'path to a Dailies JSON configuration')
     .option('--check', 'report whether the config matches the input artifact without writing', false)
     .action(async (options: { config: string; check: boolean }) => {
+      activeConfigPath = options.config;
       const result = await syncInputDigest(options.config, { check: options.check });
       for (const line of formatDigestSyncResult(result, options.check)) console.log(line);
       if (options.check && !result.matches) exitCode = EXIT_DIGEST_MISMATCH;
@@ -157,6 +188,7 @@ async function main(): Promise<number> {
         'missing --config <path>; run `dailies init` to create a starter configuration',
       );
     }
+    activeConfigPath = configPath;
     exitCode = await runConfiguredRelease(configPath);
   });
 
@@ -172,6 +204,6 @@ main()
     const message = err instanceof z.ZodError
       ? `validation failed\n${z.prettifyError(err)}`
       : err instanceof Error ? err.message : String(err);
-    console.error(`dailies error: ${message}`);
+    console.error(`dailies error: ${withHint(message)}`);
     process.exitCode = EXIT_RUN_ERROR;
   });

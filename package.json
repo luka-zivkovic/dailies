@@ -21,6 +21,8 @@
   },
   "files": [
     "dist",
+    "fixtures/examples",
+    "scripts/mock-rubrist.mjs",
     "CHANGELOG.md"
   ],
   "keywords": [

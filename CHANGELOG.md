@@ -15,6 +15,13 @@ versioning while the public API remains pre-1.0.
   be read by 0.5.0; recreate them with the `contract` identifiers below.
   Set the release date here when the package is published.
 
+- Smaller CLI fixes from the 2026-12-05 audit: `dailies --version` prints
+  the installed version; an input digest mismatch says how to re-pin the
+  corpus with `dailies digest`; an inadmissible-evidence message names the
+  `trustPolicy` keys that admit it deliberately; a suite report whose
+  provider failed shows the evidence error instead of a 0.0% pass rate, and
+  the CLI prints the first evidence error. The npm package now ships the
+  suite examples and `scripts/mock-rubrist.mjs`.
 - Add the seeded decision-correctness gate (`npm run decision:correctness`,
   run in CI). It runs the real single-format engine over 12 seeded-truth
   scenarios, 240 runs, and fails on any false promotion, on nondeterminism,

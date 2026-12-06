@@ -283,6 +283,9 @@ describe('CLI decision and report agreement', () => {
       const ordinaryCli = await runCli(ordinary.configPath);
       expect(ordinaryCli.code).toBe(2);
       expect(ordinaryCli.stderr).toContain('self_reported evidence is not admitted');
+      // The message names the exact keys that admit the class deliberately.
+      expect(ordinaryCli.stderr).toContain('add "self_reported" to trustPolicy.admissibleClasses');
+      expect(ordinaryCli.stderr).toContain('trustPolicy.selfReportedOverride.reason');
       expect((await readReport(ordinary.outputDir)).decision).toBe('inconclusive');
 
       const reason = 'Customer accepts the migration judge for this release.';
@@ -336,6 +339,22 @@ describe('CLI decision and report agreement', () => {
       judgeServer.closeAllConnections();
       judgeServer.close();
     }
+  });
+
+  it('prints the installed version', async () => {
+    const pkg = JSON.parse(await readFile(join(projectRoot, 'package.json'), 'utf8')) as { version: string };
+    const cli = await runCliArgs(['--version'], projectRoot);
+    expect(cli.code).toBe(0);
+    expect(cli.stdout.trim()).toBe(pkg.version);
+  });
+
+  it('tells the user how to re-pin an edited corpus', async () => {
+    const { configPath } = await writeRun([{ id: 'edited', input: 'x', baseline_output: 'x' }]);
+    await writeFile(join(dirname(configPath), 'inputs.jsonl'), '{"id":"edited","input":"y"}\n', 'utf8');
+    const cli = await runCli(configPath);
+    expect(cli.code).toBe(2);
+    expect(cli.stderr).toContain('input artifact digest mismatch');
+    expect(cli.stderr).toContain(`run \`dailies digest --config ${configPath}\` to re-pin it`);
   });
 
   it('rejects a config that names another contract before candidate or judge calls', async () => {
