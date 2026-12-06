@@ -1,0 +1,807 @@
+{
+  "evalId": "eval-example-2026-12-06T10:00:00",
+  "results": {
+    "version": 3,
+    "timestamp": "2026-12-06T10:00:00.000Z",
+    "prompts": [
+      {
+        "raw": "You are a support agent. Answer the customer: {{question}}",
+        "label": "support-answer",
+        "provider": "candidate"
+      },
+      {
+        "raw": "You are a support agent. Answer the customer: {{question}}",
+        "label": "support-answer",
+        "provider": "production"
+      }
+    ],
+    "results": [
+      {
+        "promptIdx": 0,
+        "testIdx": 0,
+        "testCase": {
+          "vars": {
+            "id": "refund-001",
+            "question": "Can I return a sale item after 30 days?"
+          },
+          "assert": [
+            {
+              "type": "llm-rubric",
+              "value": "Answers the question accurately and states the relevant policy"
+            }
+          ],
+          "options": {},
+          "metadata": {}
+        },
+        "promptId": "a1c3e5f7",
+        "provider": {
+          "id": "exec:python candidate.py",
+          "label": "candidate"
+        },
+        "prompt": {
+          "raw": "You are a support agent. Answer the customer: {{question}}",
+          "label": "support-answer"
+        },
+        "vars": {
+          "id": "refund-001",
+          "question": "Can I return a sale item after 30 days?"
+        },
+        "response": {
+          "output": "Sale items can be returned within 30 days of delivery; after that we can offer store credit only.",
+          "tokenUsage": {
+            "total": 0,
+            "prompt": 0,
+            "completion": 0
+          }
+        },
+        "error": null,
+        "failureReason": 0,
+        "success": true,
+        "score": 1,
+        "latencyMs": 412,
+        "gradingResult": {
+          "pass": true,
+          "score": 1,
+          "reason": "All assertions passed",
+          "namedScores": {},
+          "componentResults": [
+            {
+              "pass": true,
+              "score": 1,
+              "reason": "All assertions passed",
+              "assertion": {
+                "type": "llm-rubric",
+                "value": "Answers the question accurately and states the relevant policy"
+              }
+            }
+          ]
+        },
+        "namedScores": {},
+        "cost": 0,
+        "metadata": {}
+      },
+      {
+        "promptIdx": 0,
+        "testIdx": 1,
+        "testCase": {
+          "vars": {
+            "id": "refund-002",
+            "question": "My order arrived damaged. What should I do?"
+          },
+          "assert": [
+            {
+              "type": "llm-rubric",
+              "value": "Answers the question accurately and states the relevant policy"
+            }
+          ],
+          "options": {},
+          "metadata": {}
+        },
+        "promptId": "a1c3e5f7",
+        "provider": {
+          "id": "exec:python candidate.py",
+          "label": "candidate"
+        },
+        "prompt": {
+          "raw": "You are a support agent. Answer the customer: {{question}}",
+          "label": "support-answer"
+        },
+        "vars": {
+          "id": "refund-002",
+          "question": "My order arrived damaged. What should I do?"
+        },
+        "response": {
+          "output": "Sorry about that. Reply with a photo of the damage and we will send a replacement or a full refund.",
+          "tokenUsage": {
+            "total": 0,
+            "prompt": 0,
+            "completion": 0
+          }
+        },
+        "error": null,
+        "failureReason": 0,
+        "success": true,
+        "score": 1,
+        "latencyMs": 412,
+        "gradingResult": {
+          "pass": true,
+          "score": 1,
+          "reason": "All assertions passed",
+          "namedScores": {},
+          "componentResults": [
+            {
+              "pass": true,
+              "score": 1,
+              "reason": "All assertions passed",
+              "assertion": {
+                "type": "llm-rubric",
+                "value": "Answers the question accurately and states the relevant policy"
+              }
+            }
+          ]
+        },
+        "namedScores": {},
+        "cost": 0,
+        "metadata": {}
+      },
+      {
+        "promptIdx": 0,
+        "testIdx": 2,
+        "testCase": {
+          "vars": {
+            "id": "refund-003",
+            "question": "Do you refund the shipping cost?"
+          },
+          "assert": [
+            {
+              "type": "llm-rubric",
+              "value": "Answers the question accurately and states the relevant policy"
+            }
+          ],
+          "options": {},
+          "metadata": {}
+        },
+        "promptId": "a1c3e5f7",
+        "provider": {
+          "id": "exec:python candidate.py",
+          "label": "candidate"
+        },
+        "prompt": {
+          "raw": "You are a support agent. Answer the customer: {{question}}",
+          "label": "support-answer"
+        },
+        "vars": {
+          "id": "refund-003",
+          "question": "Do you refund the shipping cost?"
+        },
+        "response": {
+          "output": "Yes. When the return is our error, the original shipping cost is refunded with the item.",
+          "tokenUsage": {
+            "total": 0,
+            "prompt": 0,
+            "completion": 0
+          }
+        },
+        "error": null,
+        "failureReason": 0,
+        "success": true,
+        "score": 1,
+        "latencyMs": 412,
+        "gradingResult": {
+          "pass": true,
+          "score": 1,
+          "reason": "All assertions passed",
+          "namedScores": {},
+          "componentResults": [
+            {
+              "pass": true,
+              "score": 1,
+              "reason": "All assertions passed",
+              "assertion": {
+                "type": "llm-rubric",
+                "value": "Answers the question accurately and states the relevant policy"
+              }
+            }
+          ]
+        },
+        "namedScores": {},
+        "cost": 0,
+        "metadata": {}
+      },
+      {
+        "promptIdx": 0,
+        "testIdx": 3,
+        "testCase": {
+          "vars": {
+            "id": "refund-004",
+            "question": "How long does a refund take to arrive?"
+          },
+          "assert": [
+            {
+              "type": "llm-rubric",
+              "value": "Answers the question accurately and states the relevant policy"
+            }
+          ],
+          "options": {},
+          "metadata": {}
+        },
+        "promptId": "a1c3e5f7",
+        "provider": {
+          "id": "exec:python candidate.py",
+          "label": "candidate"
+        },
+        "prompt": {
+          "raw": "You are a support agent. Answer the customer: {{question}}",
+          "label": "support-answer"
+        },
+        "vars": {
+          "id": "refund-004",
+          "question": "How long does a refund take to arrive?"
+        },
+        "response": {
+          "output": "Refunds usually arrive within 10 business days.",
+          "tokenUsage": {
+            "total": 0,
+            "prompt": 0,
+            "completion": 0
+          }
+        },
+        "error": null,
+        "failureReason": 0,
+        "success": true,
+        "score": 1,
+        "latencyMs": 412,
+        "gradingResult": {
+          "pass": true,
+          "score": 1,
+          "reason": "All assertions passed",
+          "namedScores": {},
+          "componentResults": [
+            {
+              "pass": true,
+              "score": 1,
+              "reason": "All assertions passed",
+              "assertion": {
+                "type": "llm-rubric",
+                "value": "Answers the question accurately and states the relevant policy"
+              }
+            }
+          ]
+        },
+        "namedScores": {},
+        "cost": 0,
+        "metadata": {}
+      },
+      {
+        "promptIdx": 0,
+        "testIdx": 4,
+        "testCase": {
+          "vars": {
+            "id": "refund-005",
+            "question": "Can I exchange an item instead of getting a refund?"
+          },
+          "assert": [
+            {
+              "type": "llm-rubric",
+              "value": "Answers the question accurately and states the relevant policy"
+            }
+          ],
+          "options": {},
+          "metadata": {}
+        },
+        "promptId": "a1c3e5f7",
+        "provider": {
+          "id": "exec:python candidate.py",
+          "label": "candidate"
+        },
+        "prompt": {
+          "raw": "You are a support agent. Answer the customer: {{question}}",
+          "label": "support-answer"
+        },
+        "vars": {
+          "id": "refund-005",
+          "question": "Can I exchange an item instead of getting a refund?"
+        },
+        "response": {
+          "output": "Exchanges are not possible.",
+          "tokenUsage": {
+            "total": 0,
+            "prompt": 0,
+            "completion": 0
+          }
+        },
+        "error": "Expected output to mention the exchange policy",
+        "failureReason": 1,
+        "success": false,
+        "score": 0,
+        "latencyMs": 412,
+        "gradingResult": {
+          "pass": false,
+          "score": 0,
+          "reason": "Expected output to mention the exchange policy",
+          "namedScores": {},
+          "componentResults": [
+            {
+              "pass": false,
+              "score": 0,
+              "reason": "Expected output to mention the exchange policy",
+              "assertion": {
+                "type": "llm-rubric",
+                "value": "Answers the question accurately and states the relevant policy"
+              }
+            }
+          ]
+        },
+        "namedScores": {},
+        "cost": 0,
+        "metadata": {}
+      },
+      {
+        "promptIdx": 0,
+        "testIdx": 5,
+        "testCase": {
+          "vars": {
+            "id": "refund-006",
+            "question": "I lost my receipt. Can I still return the item?"
+          },
+          "assert": [
+            {
+              "type": "llm-rubric",
+              "value": "Answers the question accurately and states the relevant policy"
+            }
+          ],
+          "options": {},
+          "metadata": {}
+        },
+        "promptId": "a1c3e5f7",
+        "provider": {
+          "id": "exec:python candidate.py",
+          "label": "candidate"
+        },
+        "prompt": {
+          "raw": "You are a support agent. Answer the customer: {{question}}",
+          "label": "support-answer"
+        },
+        "vars": {
+          "id": "refund-006",
+          "question": "I lost my receipt. Can I still return the item?"
+        },
+        "response": {
+          "output": "Yes. We can find the order from your email address or the card used to pay.",
+          "tokenUsage": {
+            "total": 0,
+            "prompt": 0,
+            "completion": 0
+          }
+        },
+        "error": null,
+        "failureReason": 0,
+        "success": true,
+        "score": 1,
+        "latencyMs": 412,
+        "gradingResult": {
+          "pass": true,
+          "score": 1,
+          "reason": "All assertions passed",
+          "namedScores": {},
+          "componentResults": [
+            {
+              "pass": true,
+              "score": 1,
+              "reason": "All assertions passed",
+              "assertion": {
+                "type": "llm-rubric",
+                "value": "Answers the question accurately and states the relevant policy"
+              }
+            }
+          ]
+        },
+        "namedScores": {},
+        "cost": 0,
+        "metadata": {}
+      },
+      {
+        "promptIdx": 1,
+        "testIdx": 0,
+        "testCase": {
+          "vars": {
+            "id": "refund-001",
+            "question": "Can I return a sale item after 30 days?"
+          },
+          "assert": [
+            {
+              "type": "llm-rubric",
+              "value": "Answers the question accurately and states the relevant policy"
+            }
+          ],
+          "options": {},
+          "metadata": {}
+        },
+        "promptId": "a1c3e5f7",
+        "provider": {
+          "id": "exec:python production.py",
+          "label": "production"
+        },
+        "prompt": {
+          "raw": "You are a support agent. Answer the customer: {{question}}",
+          "label": "support-answer"
+        },
+        "vars": {
+          "id": "refund-001",
+          "question": "Can I return a sale item after 30 days?"
+        },
+        "response": {
+          "output": "Please contact support.",
+          "tokenUsage": {
+            "total": 0,
+            "prompt": 0,
+            "completion": 0
+          }
+        },
+        "error": null,
+        "failureReason": 0,
+        "success": true,
+        "score": 1,
+        "latencyMs": 412,
+        "gradingResult": {
+          "pass": true,
+          "score": 1,
+          "reason": "All assertions passed",
+          "namedScores": {},
+          "componentResults": [
+            {
+              "pass": true,
+              "score": 1,
+              "reason": "All assertions passed",
+              "assertion": {
+                "type": "llm-rubric",
+                "value": "Answers the question accurately and states the relevant policy"
+              }
+            }
+          ]
+        },
+        "namedScores": {},
+        "cost": 0,
+        "metadata": {}
+      },
+      {
+        "promptIdx": 1,
+        "testIdx": 1,
+        "testCase": {
+          "vars": {
+            "id": "refund-002",
+            "question": "My order arrived damaged. What should I do?"
+          },
+          "assert": [
+            {
+              "type": "llm-rubric",
+              "value": "Answers the question accurately and states the relevant policy"
+            }
+          ],
+          "options": {},
+          "metadata": {}
+        },
+        "promptId": "a1c3e5f7",
+        "provider": {
+          "id": "exec:python production.py",
+          "label": "production"
+        },
+        "prompt": {
+          "raw": "You are a support agent. Answer the customer: {{question}}",
+          "label": "support-answer"
+        },
+        "vars": {
+          "id": "refund-002",
+          "question": "My order arrived damaged. What should I do?"
+        },
+        "response": {
+          "output": "Please contact support.",
+          "tokenUsage": {
+            "total": 0,
+            "prompt": 0,
+            "completion": 0
+          }
+        },
+        "error": null,
+        "failureReason": 0,
+        "success": true,
+        "score": 1,
+        "latencyMs": 412,
+        "gradingResult": {
+          "pass": true,
+          "score": 1,
+          "reason": "All assertions passed",
+          "namedScores": {},
+          "componentResults": [
+            {
+              "pass": true,
+              "score": 1,
+              "reason": "All assertions passed",
+              "assertion": {
+                "type": "llm-rubric",
+                "value": "Answers the question accurately and states the relevant policy"
+              }
+            }
+          ]
+        },
+        "namedScores": {},
+        "cost": 0,
+        "metadata": {}
+      },
+      {
+        "promptIdx": 1,
+        "testIdx": 2,
+        "testCase": {
+          "vars": {
+            "id": "refund-003",
+            "question": "Do you refund the shipping cost?"
+          },
+          "assert": [
+            {
+              "type": "llm-rubric",
+              "value": "Answers the question accurately and states the relevant policy"
+            }
+          ],
+          "options": {},
+          "metadata": {}
+        },
+        "promptId": "a1c3e5f7",
+        "provider": {
+          "id": "exec:python production.py",
+          "label": "production"
+        },
+        "prompt": {
+          "raw": "You are a support agent. Answer the customer: {{question}}",
+          "label": "support-answer"
+        },
+        "vars": {
+          "id": "refund-003",
+          "question": "Do you refund the shipping cost?"
+        },
+        "response": {
+          "output": "Please contact support.",
+          "tokenUsage": {
+            "total": 0,
+            "prompt": 0,
+            "completion": 0
+          }
+        },
+        "error": "Expected output to mention the exchange policy",
+        "failureReason": 1,
+        "success": false,
+        "score": 0,
+        "latencyMs": 412,
+        "gradingResult": {
+          "pass": false,
+          "score": 0,
+          "reason": "Expected output to mention the exchange policy",
+          "namedScores": {},
+          "componentResults": [
+            {
+              "pass": false,
+              "score": 0,
+              "reason": "Expected output to mention the exchange policy",
+              "assertion": {
+                "type": "llm-rubric",
+                "value": "Answers the question accurately and states the relevant policy"
+              }
+            }
+          ]
+        },
+        "namedScores": {},
+        "cost": 0,
+        "metadata": {}
+      },
+      {
+        "promptIdx": 1,
+        "testIdx": 3,
+        "testCase": {
+          "vars": {
+            "id": "refund-004",
+            "question": "How long does a refund take to arrive?"
+          },
+          "assert": [
+            {
+              "type": "llm-rubric",
+              "value": "Answers the question accurately and states the relevant policy"
+            }
+          ],
+          "options": {},
+          "metadata": {}
+        },
+        "promptId": "a1c3e5f7",
+        "provider": {
+          "id": "exec:python production.py",
+          "label": "production"
+        },
+        "prompt": {
+          "raw": "You are a support agent. Answer the customer: {{question}}",
+          "label": "support-answer"
+        },
+        "vars": {
+          "id": "refund-004",
+          "question": "How long does a refund take to arrive?"
+        },
+        "response": {
+          "output": "Please contact support.",
+          "tokenUsage": {
+            "total": 0,
+            "prompt": 0,
+            "completion": 0
+          }
+        },
+        "error": null,
+        "failureReason": 0,
+        "success": true,
+        "score": 1,
+        "latencyMs": 412,
+        "gradingResult": {
+          "pass": true,
+          "score": 1,
+          "reason": "All assertions passed",
+          "namedScores": {},
+          "componentResults": [
+            {
+              "pass": true,
+              "score": 1,
+              "reason": "All assertions passed",
+              "assertion": {
+                "type": "llm-rubric",
+                "value": "Answers the question accurately and states the relevant policy"
+              }
+            }
+          ]
+        },
+        "namedScores": {},
+        "cost": 0,
+        "metadata": {}
+      },
+      {
+        "promptIdx": 1,
+        "testIdx": 4,
+        "testCase": {
+          "vars": {
+            "id": "refund-005",
+            "question": "Can I exchange an item instead of getting a refund?"
+          },
+          "assert": [
+            {
+              "type": "llm-rubric",
+              "value": "Answers the question accurately and states the relevant policy"
+            }
+          ],
+          "options": {},
+          "metadata": {}
+        },
+        "promptId": "a1c3e5f7",
+        "provider": {
+          "id": "exec:python production.py",
+          "label": "production"
+        },
+        "prompt": {
+          "raw": "You are a support agent. Answer the customer: {{question}}",
+          "label": "support-answer"
+        },
+        "vars": {
+          "id": "refund-005",
+          "question": "Can I exchange an item instead of getting a refund?"
+        },
+        "response": {
+          "output": "Please contact support.",
+          "tokenUsage": {
+            "total": 0,
+            "prompt": 0,
+            "completion": 0
+          }
+        },
+        "error": null,
+        "failureReason": 0,
+        "success": true,
+        "score": 1,
+        "latencyMs": 412,
+        "gradingResult": {
+          "pass": true,
+          "score": 1,
+          "reason": "All assertions passed",
+          "namedScores": {},
+          "componentResults": [
+            {
+              "pass": true,
+              "score": 1,
+              "reason": "All assertions passed",
+              "assertion": {
+                "type": "llm-rubric",
+                "value": "Answers the question accurately and states the relevant policy"
+              }
+            }
+          ]
+        },
+        "namedScores": {},
+        "cost": 0,
+        "metadata": {}
+      },
+      {
+        "promptIdx": 1,
+        "testIdx": 5,
+        "testCase": {
+          "vars": {
+            "id": "refund-006",
+            "question": "I lost my receipt. Can I still return the item?"
+          },
+          "assert": [
+            {
+              "type": "llm-rubric",
+              "value": "Answers the question accurately and states the relevant policy"
+            }
+          ],
+          "options": {},
+          "metadata": {}
+        },
+        "promptId": "a1c3e5f7",
+        "provider": {
+          "id": "exec:python production.py",
+          "label": "production"
+        },
+        "prompt": {
+          "raw": "You are a support agent. Answer the customer: {{question}}",
+          "label": "support-answer"
+        },
+        "vars": {
+          "id": "refund-006",
+          "question": "I lost my receipt. Can I still return the item?"
+        },
+        "response": {
+          "output": "Please contact support.",
+          "tokenUsage": {
+            "total": 0,
+            "prompt": 0,
+            "completion": 0
+          }
+        },
+        "error": "Expected output to mention the exchange policy",
+        "failureReason": 1,
+        "success": false,
+        "score": 0,
+        "latencyMs": 412,
+        "gradingResult": {
+          "pass": false,
+          "score": 0,
+          "reason": "Expected output to mention the exchange policy",
+          "namedScores": {},
+          "componentResults": [
+            {
+              "pass": false,
+              "score": 0,
+              "reason": "Expected output to mention the exchange policy",
+              "assertion": {
+                "type": "llm-rubric",
+                "value": "Answers the question accurately and states the relevant policy"
+              }
+            }
+          ]
+        },
+        "namedScores": {},
+        "cost": 0,
+        "metadata": {}
+      }
+    ],
+    "stats": {
+      "successes": 9,
+      "failures": 3,
+      "errors": 0,
+      "tokenUsage": {
+        "total": 0,
+        "prompt": 0,
+        "completion": 0
+      }
+    }
+  },
+  "config": {
+    "description": "Refund answers"
+  },
+  "shareableUrl": null,
+  "metadata": {
+    "promptfooVersion": "0.127.0",
+    "exportedAt": "2026-12-06T10:00:05.000Z"
+  }
+}

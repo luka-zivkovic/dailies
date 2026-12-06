@@ -43,7 +43,12 @@ The local CLI is the current product surface. It:
   runner, CLI, report-parser, and policy seams. The gate is internal
   correctness evidence only, requires zero false promotions plus exact
   Dailies-oracle agreement, and is explicitly forbidden from supporting a
-  competitor claim.
+  competitor claim; and
+- runs a seeded decision-correctness gate that scores the single-format
+  decision against known truth under judge noise, evaluator outages, and
+  candidate rate limits, requires zero false promotions, and pins the
+  measured false-block and inconclusive rates so they cannot drift
+  unrecorded. It is likewise authored correctness evidence only.
 
 The CLI is also the demand probe. Improve the integrity and usefulness of this
 loop before committing to a hosted control plane or serving integration.
@@ -82,13 +87,36 @@ The first, Dailies-only portion of Batch 6 comparative-evidence preparation is
 implemented as the authored invariant gate. Decision gate 5 remains open, so
 no comparator adapter, runtime, result, or claim belongs in the repository yet.
 
-## Proposed, not approved
+## Accepted on 2026-12-06
 
-[ADR-0006](docs/decisions/0006-third-party-eval-result-intake.md) proposes
-import-only Promptfoo, DeepEval, and Braintrust result adapters as
-`self_reported` evidence. It is **Proposed**, so no dependent runtime,
-configuration kind, or example belongs in the repository until it is
-accepted. The adapters would be evidence intake, not gate-5 comparator work.
+[ADR-0011](docs/decisions/0011-statistical-decision-sufficiency.md) (evidence
+sufficiency accounts for evaluator error) and
+[ADR-0012](docs/decisions/0012-availability-versus-integrity-failures.md)
+(availability failures are bounded missing evidence) were accepted with their
+recommended answers. CURRENT: the single format implements both through the
+decision rule [`dailies/error-bounds/v1`](docs/error-bounds-v1.md), with
+`none`, `declared`, and `votes` error models and a policy attribution for
+candidate availability. The [seeded decision-correctness
+gate](docs/decision-correctness-v1.md) checks both acceptance tests on every
+run. TARGET: the suite format's precedence, and the calibrated error model
+that its calibration artifacts make possible.
+
+[ADR-0013](docs/decisions/0013-signed-decision-records.md) (signed decision
+records) was accepted the same day. CURRENT: `dailies sign` and `dailies
+verify` implement `dailies/decision-signature/v1` for single and suite
+reports, and the GitHub Action can sign with a secret key. TARGET, demand
+gated: an in-toto or Sigstore bundle around the record. Authenticating
+Rubrist receipts stays deferred under ADR-0001.
+
+[ADR-0006](docs/decisions/0006-third-party-eval-result-intake.md)
+(third-party eval-platform result intake) was accepted the same day with its
+recommended option B. CURRENT: the single format imports Promptfoo, DeepEval,
+and Braintrust result files as `self_reported` evidence, mapped one to one
+onto the declared corpus ([imported-results.md](docs/imported-results.md)).
+The adapters are evidence intake, not gate-5 comparator work. They never run
+a platform or compare tools, and gate 5 stays open. TARGET, demand gated:
+trial rules for repeated runs, a Dailies-executed platform run (option C),
+and a verifiable third-party envelope (option D).
 
 ## Demand-gated future
 

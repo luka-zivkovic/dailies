@@ -8,7 +8,8 @@ import {
   compareOutcome,
   decideDecision,
   type Comparison,
-  type Totals,
+  type DecisionInputs,
+  type ItemResult,
 } from '../src/report.js';
 import { runShadow } from '../src/runner.js';
 import { singleContractForPath } from './single-fixture.js';
@@ -19,29 +20,65 @@ afterEach(async () => {
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
 
-function completeTotals(total: number, passed: number, regressions: number): Totals {
-  const comparisonCounts: Record<Comparison, number> = {
-    regression: regressions,
-    improvement: 0,
-    stable_pass: passed,
-    stable_fail: total - passed - regressions,
-    unpaired: 0,
-  };
+const ok = [{ attempt: 1, outcome: 'success' as const }];
+
+/** A judged item against a stated baseline label. */
+function judgedItem(id: string, pass: boolean, baseline: 'pass' | 'fail'): ItemResult {
+  const outcome = pass ? 'pass' : 'fail';
+  const comparison: Comparison = compareOutcome(baseline, outcome);
   return {
-    total,
-    passed,
-    failed: total - passed,
-    errored: 0,
-    candidateErrored: 0,
-    judgeErrored: 0,
-    protocolErrored: 0,
-    evaluated: total,
-    evaluationCoverage: 1,
-    passRate: passed / total,
-    regressions,
-    comparisonCounts,
-    allErrored: false,
+    id,
+    input: id,
+    baseline_label: baseline,
+    candidate_output: id,
+    judge: { score: pass ? 1 : 0, pass },
+    outcome,
+    pass,
+    comparison,
+    regression: comparison === 'regression',
+    trustClass: 'self_reported',
+    attempts: { candidate: ok, judge: ok },
   };
+}
+
+/** A judge-stage availability failure: missing evidence under ADR-0012. */
+function missingItem(id: string, baseline: 'pass' | 'fail'): ItemResult {
+  return {
+    id,
+    input: id,
+    baseline_label: baseline,
+    candidate_output: id,
+    error: 'judge timed out',
+    outcome: 'error',
+    errorStage: 'judge',
+    errorKind: 'timeout',
+    pass: false,
+    comparison: 'unpaired',
+    regression: false,
+    attempts: { candidate: ok, judge: [{ attempt: 1, outcome: 'error', errorKind: 'timeout', retryable: true }] },
+  };
+}
+
+/** `passed` stable passes, `regressions` regressions, and stable fails for the rest. */
+function completeItems(total: number, passed: number, regressions: number): ItemResult[] {
+  return Array.from({ length: total }, (_, index) => index < passed
+    ? judgedItem(`item-${index}`, true, 'pass')
+    : judgedItem(`item-${index}`, false, index < passed + regressions ? 'pass' : 'fail'));
+}
+
+function decideOn(
+  items: ItemResult[],
+  thresholds: { minPassRate: number; maxRegressions: number },
+  trustAdmissible = true,
+  errorModel: DecisionInputs['errorModel'] = { kind: 'none' },
+) {
+  return decideDecision({
+    items,
+    thresholds,
+    trustAdmissible,
+    errorModel,
+    availability: { candidate: 'missing_evidence' },
+  });
 }
 
 async function writeInputs(lines: object[]): Promise<string> {
@@ -166,19 +203,13 @@ describe('decision monotonicity', () => {
     for (let total = 1; total <= 12; total += 1) {
       for (let passed = 0; passed <= total; passed += 1) {
         for (let regressions = 0; regressions <= total - passed; regressions += 1) {
-          const totals = completeTotals(total, passed, regressions);
+          const items = completeItems(total, passed, regressions);
           for (const lenientRate of rates) {
             for (const strictRate of rates.filter((rate) => rate >= lenientRate)) {
               for (let strictMax = 0; strictMax <= 3; strictMax += 1) {
                 for (let lenientMax = strictMax; lenientMax <= 3; lenientMax += 1) {
-                  const lenientDecision = decideDecision(totals, {
-                    minPassRate: lenientRate,
-                    maxRegressions: lenientMax,
-                  }, true);
-                  const strictDecision = decideDecision(totals, {
-                    minPassRate: strictRate,
-                    maxRegressions: strictMax,
-                  }, true);
+                  const lenientDecision = decideOn(items, { minPassRate: lenientRate, maxRegressions: lenientMax });
+                  const strictDecision = decideOn(items, { minPassRate: strictRate, maxRegressions: strictMax });
                   if (strictDecision === 'promote') {
                     expect(lenientDecision).toBe('promote');
                   }
@@ -195,13 +226,13 @@ describe('decision monotonicity', () => {
     for (let total = 2; total <= 20; total += 1) {
       for (let passed = 0; passed < total; passed += 1) {
         for (let regressions = 0; regressions <= total - passed; regressions += 1) {
-          const before = completeTotals(total, passed, regressions);
-          const after = completeTotals(total, passed + 1, Math.max(0, regressions - 1));
+          const before = completeItems(total, passed, regressions);
+          const after = completeItems(total, passed + 1, Math.max(0, regressions - 1));
           for (const minPassRate of [0, 0.5, 0.8, 1]) {
             for (const maxRegressions of [0, 1, 3]) {
               const thresholds = { minPassRate, maxRegressions };
-              if (decideDecision(before, thresholds, true) === 'promote') {
-                expect(decideDecision(after, thresholds, true)).toBe('promote');
+              if (decideOn(before, thresholds) === 'promote') {
+                expect(decideOn(after, thresholds)).toBe('promote');
               }
             }
           }
@@ -213,33 +244,89 @@ describe('decision monotonicity', () => {
   it('never promotes complete self-reported evidence without admission', () => {
     for (let total = 1; total <= 20; total += 1) {
       for (let passed = 0; passed <= total; passed += 1) {
-        const totals = completeTotals(total, passed, 0);
+        const items = completeItems(total, passed, 0);
         for (const minPassRate of [0, 0.5, 0.8, 1]) {
-          expect(decideDecision(totals, { minPassRate, maxRegressions: total }, false))
-            .not.toBe('promote');
+          expect(decideOn(items, { minPassRate, maxRegressions: total }, false)).not.toBe('promote');
         }
       }
     }
   });
 
   it('keeps candidate failure blocking but makes judge/protocol integrity failure inconclusive', () => {
-    const candidateFailure = {
-      ...completeTotals(2, 1, 0),
-      errored: 1,
-      candidateErrored: 1,
-      evaluated: 1,
-      evaluationCoverage: 0.5,
+    const candidateFailure: ItemResult = {
+      id: 'failed',
+      input: 'failed',
+      error: 'candidate exited 1',
+      outcome: 'error',
+      errorStage: 'candidate',
+      errorKind: 'execution',
+      pass: false,
+      comparison: 'unpaired',
+      regression: false,
+      attempts: { candidate: [{ attempt: 1, outcome: 'error', errorKind: 'execution', retryable: false }] },
     };
-    expect(decideDecision(candidateFailure, { minPassRate: 0, maxRegressions: 9 }, true))
-      .toBe('block');
+    const items = [judgedItem('passed', true, 'pass'), candidateFailure];
+    expect(decideOn(items, { minPassRate: 0, maxRegressions: 9 })).toBe('block');
 
-    const mixedIntegrityFailure = {
+    const protocolFailure: ItemResult = {
       ...candidateFailure,
-      judgeErrored: 1,
-      protocolErrored: 1,
+      id: 'protocol',
+      errorKind: 'protocol',
+      attempts: { candidate: [{ attempt: 1, outcome: 'error', errorKind: 'protocol', retryable: false }] },
     };
-    expect(decideDecision(mixedIntegrityFailure, { minPassRate: 0, maxRegressions: 9 }, true))
-      .toBe('inconclusive');
+    expect(decideOn([...items, protocolFailure], { minPassRate: 0, maxRegressions: 9 })).toBe('inconclusive');
+  });
+
+  it('decides with missing items only when every completion of them agrees (ADR-0012)', () => {
+    const thresholdsGrid = [0, 0.5, 0.75, 1].flatMap((minPassRate) =>
+      [0, 1, 2].map((maxRegressions) => ({ minPassRate, maxRegressions })));
+    // Every corpus of up to 6 items: each item passes, fails, or is missing, against either baseline.
+    const states = ['pass', 'fail', 'missing'] as const;
+    for (let size = 1; size <= 4; size += 1) {
+      for (let code = 0; code < 6 ** size; code += 1) {
+        let rest = code;
+        const shape = Array.from({ length: size }, () => {
+          const digit = rest % 6;
+          rest = Math.floor(rest / 6);
+          return { state: states[digit % 3]!, baseline: digit < 3 ? 'pass' as const : 'fail' as const };
+        });
+        const missing = shape.flatMap((entry, index) => (entry.state === 'missing' ? [index] : []));
+        if (missing.length === 0 || missing.length === size) continue;
+        const items = shape.map((entry, index) => entry.state === 'missing'
+          ? missingItem(`item-${index}`, entry.baseline)
+          : judgedItem(`item-${index}`, entry.state === 'pass', entry.baseline));
+        for (const thresholds of thresholdsGrid) {
+          const decision = decideOn(items, thresholds);
+          if (decision === 'inconclusive') continue;
+          // Every true completion of the missing items must reach the same decision.
+          for (let mask = 0; mask < 2 ** missing.length; mask += 1) {
+            const completed = items.map((item, index) => {
+              const position = missing.indexOf(index);
+              return position < 0 ? item : judgedItem(item.id, ((mask >> position) & 1) === 1, shape[index]!.baseline);
+            });
+            expect(decideOn(completed, thresholds)).toBe(decision);
+          }
+        }
+      }
+    }
+  }, 60_000);
+
+  it('never decides under an error model what the error-free model decides otherwise (ADR-0011)', () => {
+    for (const total of [20, 60]) {
+      for (let passed = 0; passed <= total; passed += Math.max(1, Math.floor(total / 15))) {
+        for (const regressions of [0, 1, 3]) {
+          if (passed + regressions > total) continue;
+          const items = completeItems(total, passed, regressions);
+          for (const thresholds of [{ minPassRate: 0.5, maxRegressions: 1 }, { minPassRate: 0.9, maxRegressions: 2 }]) {
+            const exact = decideOn(items, thresholds);
+            for (const rate of [0.01, 0.05, 0.1, 0.2]) {
+              const noisy = decideOn(items, thresholds, true, { kind: 'declared', falsePassRate: rate, falseFailRate: rate });
+              if (noisy !== 'inconclusive') expect(noisy).toBe(exact);
+            }
+          }
+        }
+      }
+    }
   });
 });
 

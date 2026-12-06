@@ -3,7 +3,9 @@
 Status: **accepted launch contract** (ADR-0010)
 
 The single format releases a candidate against one judge: exact match, a
-generic HTTP judge, or a Rubrist evaluator. Its configuration is
+generic HTTP judge, a Rubrist evaluator, or a Promptfoo, DeepEval, or
+Braintrust result file the team already has
+([imported results](imported-results.md), ADR-0006). Its configuration is
 `dailies/single-config/v1` and its report is `dailies/single-report/v1`. It
 makes evidence scope and trust part of the release decision. Its Rubrist
 evidence is the assessment receipt, `rubrist/assessment-receipt/v1`
@@ -36,6 +38,47 @@ override with a non-empty reason; an override without that class is also
 invalid.
 `production_sample` always requires a bounded, ordered time range.
 
+`timeoutMs` (default 60000) bounds every candidate and judge call. The
+optional `retry.maxAttempts` (1 to 5, default 2) is the number of attempts
+per candidate call and per judge call, including the first. Only timeouts,
+transport failures, HTTP 429, and HTTP 5xx are retried; a non-zero command
+exit, an HTTP 4xx other than 429, and a malformed response are not. Between
+attempts Dailies waits for the endpoint's `Retry-After` when it sends one,
+and otherwise backs off exponentially from 100 ms; either wait is capped at
+5 s. Each item's attempt ledger records every attempt.
+
+## Availability and error model
+
+`availability` declares how a candidate call that is still unavailable after
+its last attempt (a timeout, a transport failure, HTTP 429, or HTTP 5xx)
+counts (ADR-0012):
+
+- `"candidate": "missing_evidence"` (the default): the item is missing. Its
+  true result is unknown, so the decision counts it both ways and decides
+  only if both agree.
+- `"candidate": "product_failure"`: the item is a candidate execution
+  failure, which blocks. Choose this when availability is part of what the
+  release must prove.
+
+A judge call that is still unavailable after its last attempt is always
+missing. The optional `maxMissingFraction` (0 to 1, no default) makes the
+decision `inconclusive` whenever a larger share of items is missing,
+whatever the bounds say.
+
+`errorModel` declares how far the judge's verdicts are trusted (ADR-0011):
+`none` (the default: verdicts are taken as truth, and the report says so),
+`declared` false-pass and false-fail rates, or `votes` with 3 or 5 judge
+calls per item and a majority verdict. `declared` and `votes` require an HTTP
+judge. The decision rule, its statistics, and the work order it computes are
+specified in [`error-bounds-v1.md`](error-bounds-v1.md).
+
+```json
+{
+  "availability": { "candidate": "missing_evidence", "maxMissingFraction": 0.05 },
+  "errorModel": { "kind": "votes", "votesPerItem": 3 }
+}
+```
+
 ## Derived trust contract
 
 Trust is derived from the integration path and cannot be supplied by a judge:
@@ -45,6 +88,9 @@ Trust is derived from the integration path and cannot be supplied by a judge:
 | Exact match | `deterministic` | `exact_match_v1` |
 | Fully verified Rubrist receipt path | `verified` | `rubrist_receipt_v1` |
 | Generic HTTP judge | `self_reported` | `http_judge_v1` |
+| Imported Promptfoo results | `self_reported` | `promptfoo_results_v1` |
+| Imported DeepEval test run | `self_reported` | `deepeval_test_run_v1` |
+| Imported Braintrust experiment | `self_reported` | `braintrust_experiment_v1` |
 
 Completed item evidence records the derived class. Candidate or judge errors
 do not fabricate a trust class for evidence that was never completed.
@@ -79,9 +125,25 @@ The statement bytes are:
 Decision <decision> for <scope-kind> scope <JSON-encoded-scope-id> over exact JSONL input <digest>.
 ```
 
-Complete but inadmissible evidence yields `inconclusive`. Candidate execution
-failure remains a Dailies-owned `block`; evidence transport or protocol
-failure remains `inconclusive`. The precedence is fixed in ADR-0005.
+An imported run also records `importedEvidence`: the import kind and
+adapter version, the result file's path, digest, and byte length, the case
+key, the selection, the outcome mapping, the case count, and
+`candidateExecution: "producer_asserted"`. Its items carry no attempt ledgers,
+because Dailies made no calls. See [imported results](imported-results.md).
+
+The report also records `decisionBasis`: the decision rule
+(`dailies/error-bounds/v1`), the precedence row that fired, the resolved
+error model, the availability policy, the missing items, the bounds on the
+true pass count and regressions, and any work order. Under the votes model
+each item keeps every vote in `votes`. Validation recomputes the decision and
+the basis from the items and the recorded configuration.
+
+Complete but inadmissible evidence yields `inconclusive`. A candidate failure
+attributed to the candidate is a Dailies-owned `block`; a protocol failure,
+or a judge failure that is not an availability gap, is `inconclusive`.
+Missing items decide only through the bounds. The precedence is ADR-0005 as
+amended by ADR-0011 and ADR-0012; see
+[`error-bounds-v1.md`](error-bounds-v1.md#precedence).
 
 ## Item outcomes
 
@@ -112,9 +174,29 @@ diagnostic. Reports written before the launch baseline are not readable
 Configuration that doesn't name `dailies/single-config/v1` or
 `dailies/suite-config/v1` is rejected before execution.
 
-Schema validation proves report consistency, not report authenticity. The
-single report is not signed: a party that can rewrite the scope, trust
-policy, items, and decision consistently can create a different internally
-valid report.
-Consumers must protect the report artifact and separately authenticate any
-provider evidence; a later signing contract must be versioned explicitly.
+Schema validation proves report consistency, not report authenticity: a
+party that can rewrite the scope, trust policy, items, and decision
+consistently can create a different internally valid report.
+
+## Signed decision records
+
+A report can be signed with an Ed25519 key (ADR-0013). `dailies sign`
+writes a detached `dailies/decision-signature/v1` record over the exact bytes
+of `report.json`, and `dailies verify` checks it against the public keys the
+consumer trusts:
+
+```bash
+openssl genpkey -algorithm ed25519 -out dailies-signing.pem
+openssl pkey -in dailies-signing.pem -pubout -out dailies-signing.pub.pem
+
+dailies sign --report out/report.json --key dailies-signing.pem
+#   writes out/report.signature.json; or set DAILIES_SIGNING_KEY to the PEM
+dailies verify --report out/report.json --public-key dailies-signing.pub.pem
+#   exit 0: verified; exit 1: not verified, with the reason; exit 2: an error
+```
+
+Dailies signs only a report that passes inspection, and never passes
+`DAILIES_SIGNING_KEY` to a candidate command. A signature authenticates the
+decision record, not the evidence in it: a signed `self_reported` report is
+still self-reported, and provider evidence must be authenticated separately.
+The same commands sign and verify suite reports.

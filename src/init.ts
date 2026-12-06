@@ -108,6 +108,8 @@ export async function initializeDailiesProject(
     },
     concurrency: 2,
     timeoutMs: 10_000,
+    availability: { candidate: 'missing_evidence' },
+    errorModel: { kind: 'none' },
     output: { dir: 'dailies-out' },
   };
   const configBytes = JSON.stringify(config, null, 2) + '\n';

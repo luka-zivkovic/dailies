@@ -27,6 +27,8 @@ interface FakeRun {
   exit: number;
   /** Report decision the fake CLI writes; omit to write no report. */
   decision?: 'promote' | 'block' | 'inconclusive';
+  /** Exit code of the fake `dailies sign`; it writes the signature only on 0. */
+  signExit?: number;
 }
 
 interface StepResult {
@@ -36,6 +38,12 @@ interface StepResult {
   outputs: Record<string, string>;
   summary: string;
   npxArgs: string;
+  /** Arguments of the fake `dailies sign`, empty when it never ran. */
+  signArgs: string;
+  /** DAILIES_SIGNING_KEY as the sign command saw it. */
+  signKey: string;
+  /** DAILIES_SIGNING_KEY|DAILIES_ACTION_SIGNING_KEY as the release run saw them. */
+  runEnv: string;
 }
 
 /**
@@ -64,9 +72,21 @@ async function runStep(
     await writeFile(join(outDir, 'report.md'), '# stale\n', 'utf8');
   }
   const argsFile = join(dir, 'npx-args.txt');
+  const signArgsFile = join(dir, 'sign-args.txt');
+  const signKeyFile = join(dir, 'sign-key.txt');
+  const runEnvFile = join(dir, 'run-env.txt');
   const fakeNpx = [
     '#!/usr/bin/env bash',
+    'if [ "$3" = sign ]; then',
+    `  printf '%s\\n' "$@" > ${JSON.stringify(signArgsFile)}`,
+    `  printf '%s' "\${DAILIES_SIGNING_KEY:-unset}" > ${JSON.stringify(signKeyFile)}`,
+    '  out=""; prev=""; for arg in "$@"; do [ "$prev" = --out ] && out="$arg"; prev="$arg"; done',
+    `  [ ${fake.signExit ?? 0} -eq 0 ] || exit ${fake.signExit ?? 0}`,
+    `  printf '{"signed":true}' > "$out"`,
+    '  exit 0',
+    'fi',
     `printf '%s\\n' "$@" > ${JSON.stringify(argsFile)}`,
+    `printf '%s|%s' "\${DAILIES_SIGNING_KEY:-unset}" "\${DAILIES_ACTION_SIGNING_KEY:-unset}" > ${JSON.stringify(runEnvFile)}`,
     ...(fake.decision === undefined ? [] : [
       `mkdir -p ${JSON.stringify(outDir)}`,
       `printf '%s' '{"contract":"dailies/single-report/v1","schemaVersion":1,"decision":"${fake.decision}","finishedAt":"'"$(date +%s%N)"'"}' > ${JSON.stringify(join(outDir, 'report.json'))}`,
@@ -114,18 +134,22 @@ async function runStep(
     if (index > 0) outputs[line.slice(0, index)] = line.slice(index + 1);
   }
   const npxArgs = await readFile(argsFile, 'utf8').catch(() => '');
-  return { ...result, outputs, summary: await readFile(summaryFile, 'utf8'), npxArgs };
+  const signArgs = await readFile(signArgsFile, 'utf8').catch(() => '');
+  const signKey = await readFile(signKeyFile, 'utf8').catch(() => '');
+  const runEnv = await readFile(runEnvFile, 'utf8').catch(() => '');
+  return { ...result, outputs, summary: await readFile(summaryFile, 'utf8'), npxArgs, signArgs, signKey, runEnv };
 }
 
 describe('action.yml', () => {
   it('parses as a composite action with the documented inputs and outputs', async () => {
     const action = parseYaml(await readFile(actionPath, 'utf8')) as ActionYaml;
     expect(action.runs.using).toBe('composite');
-    expect(Object.keys(action.inputs)).toEqual(['config', 'version', 'fail-on-inconclusive', 'summary']);
+    expect(Object.keys(action.inputs)).toEqual(['config', 'version', 'fail-on-inconclusive', 'summary', 'signing-key']);
+    expect(action.inputs['signing-key']).toMatchObject({ required: false, default: '' });
     expect(action.inputs.config).toMatchObject({ required: true });
     expect(action.inputs['fail-on-inconclusive']?.default).toBe('true');
     expect(action.inputs.summary?.default).toBe('true');
-    expect(Object.keys(action.outputs)).toEqual(['decision', 'exit-code', 'report-json', 'report-md']);
+    expect(Object.keys(action.outputs)).toEqual(['decision', 'exit-code', 'report-json', 'report-md', 'signature-json']);
     for (const output of Object.values(action.outputs)) {
       expect(output.value).toMatch(/^\$\{\{ steps\.run\.outputs\.[a-z-]+ \}\}$/);
     }
@@ -137,6 +161,7 @@ describe('action.yml', () => {
       DAILIES_VERSION: '${{ inputs.version }}',
       DAILIES_FAIL_ON_INCONCLUSIVE: '${{ inputs.fail-on-inconclusive }}',
       DAILIES_SUMMARY: '${{ inputs.summary }}',
+      DAILIES_ACTION_SIGNING_KEY: '${{ inputs.signing-key }}',
     });
   });
 
@@ -159,6 +184,41 @@ describe('scripts/action-run.sh', () => {
     expect(result.summary).toContain('decision: promote');
     expect(result.stdout).not.toContain('::warning::');
     expect(result.stdout).not.toContain('::error::');
+  });
+
+  it('signs report.json only when a signing key is given, and never shows the key to the release run', async () => {
+    const unsigned = await runStep({ exit: 0, decision: 'promote' });
+    expect(unsigned.code, unsigned.stderr).toBe(0);
+    expect(unsigned.signArgs).toBe('');
+    expect(unsigned.outputs['signature-json']).toBe('');
+
+    const signed = await runStep({ exit: 1, decision: 'block' }, {
+      DAILIES_ACTION_SIGNING_KEY: 'test-pem',
+      DAILIES_SIGNING_KEY: 'inherited-pem',
+    });
+    expect(signed.code).toBe(1);
+    expect(signed.runEnv).toBe('unset|unset');
+    expect(signed.signKey).toBe('test-pem');
+    const signArgs = signed.signArgs.split('\n').filter(Boolean);
+    expect(signArgs.slice(0, 4)).toEqual(['--yes', 'dailies@0.3.0', 'sign', '--report']);
+    expect(signArgs[4]).toMatch(/\/gate-out\/report\.json$/);
+    expect(signArgs.slice(5, 6)).toEqual(['--out']);
+    expect(signed.outputs['signature-json']).toMatch(/\/gate-out\/report\.signature\.json$/);
+    expect(await readFile(signed.outputs['signature-json']!, 'utf8')).toBe('{"signed":true}');
+    expect(signed.stdout).toContain('signature: ');
+    expect(signed.stdout).not.toContain('test-pem');
+  });
+
+  it('fails the step when signing was requested and fails, even on promote', async () => {
+    const result = await runStep({ exit: 0, decision: 'promote', signExit: 2 }, { DAILIES_ACTION_SIGNING_KEY: 'bad-pem' });
+    expect(result.code).toBe(2);
+    expect(result.stdout).toContain('::error::could not sign report.json');
+  });
+
+  it('does not try to sign when the run wrote no report', async () => {
+    const result = await runStep({ exit: 2 }, { DAILIES_ACTION_SIGNING_KEY: 'test-pem' });
+    expect(result.code).toBe(2);
+    expect(result.signArgs).toBe('');
   });
 
   it('fails the step on block', async () => {
@@ -193,6 +253,27 @@ describe('scripts/action-run.sh', () => {
       'report-md': '',
     });
     expect(result.summary).toBe('');
+  });
+
+  it('fails a run error without a report even when fail-on-inconclusive is false', async () => {
+    const result = await runStep({ exit: 2 }, { DAILIES_FAIL_ON_INCONCLUSIVE: 'false' });
+    expect(result.code).toBe(2);
+    expect(result.outputs).toMatchObject({ decision: 'inconclusive', 'exit-code': '2', 'report-json': '' });
+    expect(result.stdout).toContain('::error::Dailies exited 2 without writing a report');
+    expect(result.stdout).not.toContain('::warning::');
+  });
+
+  it('does not downgrade a stale report to a warning when fail-on-inconclusive is false', async () => {
+    const result = await runStep({ exit: 2 }, { DAILIES_FAIL_ON_INCONCLUSIVE: 'false' }, { staleReport: true });
+    expect(result.code).toBe(2);
+    expect(result.stdout).toContain('::error::Dailies exited 2 without writing a report');
+  });
+
+  it('fails when exit 2 disagrees with the report decision, even when fail-on-inconclusive is false', async () => {
+    const result = await runStep({ exit: 2, decision: 'promote' }, { DAILIES_FAIL_ON_INCONCLUSIVE: 'false' });
+    expect(result.code).toBe(2);
+    expect(result.stdout).toContain("report.json records 'promote'");
+    expect(result.stdout).not.toContain('::warning::');
   });
 
   it('ignores a stale report from an earlier run', async () => {

@@ -1,0 +1,392 @@
+[
+  {
+    "id": "row-1",
+    "span_id": "span-root-1",
+    "root_span_id": "span-root-1",
+    "experiment_id": "exp-example",
+    "_is_merge": false,
+    "created": "2026-12-06T10:00:00.000Z",
+    "is_root": true,
+    "span_parents": [],
+    "span_attributes": {
+      "name": "eval",
+      "type": "eval"
+    },
+    "input": {
+      "question": "Can I return a sale item after 30 days?"
+    },
+    "output": "Sale items can be returned within 30 days of delivery; after that we can offer store credit only.",
+    "expected": null,
+    "error": null,
+    "tags": [],
+    "scores": {
+      "Factuality": 1
+    },
+    "metadata": {
+      "caseId": "refund-001"
+    },
+    "metrics": {
+      "start": 1796542800,
+      "end": 1796542801
+    }
+  },
+  {
+    "id": "row-1-llm",
+    "span_id": "span-llm-1",
+    "root_span_id": "span-root-1",
+    "experiment_id": "exp-example",
+    "_is_merge": false,
+    "created": "2026-12-06T10:00:00.200Z",
+    "is_root": false,
+    "span_parents": [
+      "span-root-1"
+    ],
+    "span_attributes": {
+      "name": "Chat Completion",
+      "type": "llm"
+    },
+    "input": [
+      {
+        "role": "user",
+        "content": "Can I return a sale item after 30 days?"
+      }
+    ],
+    "output": [
+      {
+        "role": "assistant",
+        "content": "Sale items can be returned within 30 days of delivery; after that we can offer store credit only."
+      }
+    ],
+    "scores": null,
+    "metadata": {},
+    "metrics": {
+      "prompt_tokens": 0,
+      "completion_tokens": 0
+    }
+  },
+  {
+    "id": "row-2",
+    "span_id": "span-root-2",
+    "root_span_id": "span-root-2",
+    "experiment_id": "exp-example",
+    "_is_merge": false,
+    "created": "2026-12-06T10:00:00.000Z",
+    "is_root": true,
+    "span_parents": [],
+    "span_attributes": {
+      "name": "eval",
+      "type": "eval"
+    },
+    "input": {
+      "question": "My order arrived damaged. What should I do?"
+    },
+    "output": "Sorry about that. Reply with a photo of the damage and we will send a replacement or a full refund.",
+    "expected": null,
+    "error": null,
+    "tags": [],
+    "scores": {
+      "Factuality": 1
+    },
+    "metadata": {
+      "caseId": "refund-002"
+    },
+    "metrics": {
+      "start": 1796542800,
+      "end": 1796542801
+    }
+  },
+  {
+    "id": "row-2-llm",
+    "span_id": "span-llm-2",
+    "root_span_id": "span-root-2",
+    "experiment_id": "exp-example",
+    "_is_merge": false,
+    "created": "2026-12-06T10:00:00.200Z",
+    "is_root": false,
+    "span_parents": [
+      "span-root-2"
+    ],
+    "span_attributes": {
+      "name": "Chat Completion",
+      "type": "llm"
+    },
+    "input": [
+      {
+        "role": "user",
+        "content": "My order arrived damaged. What should I do?"
+      }
+    ],
+    "output": [
+      {
+        "role": "assistant",
+        "content": "Sorry about that. Reply with a photo of the damage and we will send a replacement or a full refund."
+      }
+    ],
+    "scores": null,
+    "metadata": {},
+    "metrics": {
+      "prompt_tokens": 0,
+      "completion_tokens": 0
+    }
+  },
+  {
+    "id": "row-3",
+    "span_id": "span-root-3",
+    "root_span_id": "span-root-3",
+    "experiment_id": "exp-example",
+    "_is_merge": false,
+    "created": "2026-12-06T10:00:00.000Z",
+    "is_root": true,
+    "span_parents": [],
+    "span_attributes": {
+      "name": "eval",
+      "type": "eval"
+    },
+    "input": {
+      "question": "Do you refund the shipping cost?"
+    },
+    "output": "Yes. When the return is our error, the original shipping cost is refunded with the item.",
+    "expected": null,
+    "error": null,
+    "tags": [],
+    "scores": {
+      "Factuality": 0.6
+    },
+    "metadata": {
+      "caseId": "refund-003"
+    },
+    "metrics": {
+      "start": 1796542800,
+      "end": 1796542801
+    }
+  },
+  {
+    "id": "row-3-llm",
+    "span_id": "span-llm-3",
+    "root_span_id": "span-root-3",
+    "experiment_id": "exp-example",
+    "_is_merge": false,
+    "created": "2026-12-06T10:00:00.200Z",
+    "is_root": false,
+    "span_parents": [
+      "span-root-3"
+    ],
+    "span_attributes": {
+      "name": "Chat Completion",
+      "type": "llm"
+    },
+    "input": [
+      {
+        "role": "user",
+        "content": "Do you refund the shipping cost?"
+      }
+    ],
+    "output": [
+      {
+        "role": "assistant",
+        "content": "Yes. When the return is our error, the original shipping cost is refunded with the item."
+      }
+    ],
+    "scores": null,
+    "metadata": {},
+    "metrics": {
+      "prompt_tokens": 0,
+      "completion_tokens": 0
+    }
+  },
+  {
+    "id": "row-4",
+    "span_id": "span-root-4",
+    "root_span_id": "span-root-4",
+    "experiment_id": "exp-example",
+    "_is_merge": false,
+    "created": "2026-12-06T10:00:00.000Z",
+    "is_root": true,
+    "span_parents": [],
+    "span_attributes": {
+      "name": "eval",
+      "type": "eval"
+    },
+    "input": {
+      "question": "How long does a refund take to arrive?"
+    },
+    "output": "Refunds usually arrive within 10 business days.",
+    "expected": null,
+    "error": null,
+    "tags": [],
+    "scores": {
+      "Factuality": 0.6
+    },
+    "metadata": {
+      "caseId": "refund-004"
+    },
+    "metrics": {
+      "start": 1796542800,
+      "end": 1796542801
+    }
+  },
+  {
+    "id": "row-4-llm",
+    "span_id": "span-llm-4",
+    "root_span_id": "span-root-4",
+    "experiment_id": "exp-example",
+    "_is_merge": false,
+    "created": "2026-12-06T10:00:00.200Z",
+    "is_root": false,
+    "span_parents": [
+      "span-root-4"
+    ],
+    "span_attributes": {
+      "name": "Chat Completion",
+      "type": "llm"
+    },
+    "input": [
+      {
+        "role": "user",
+        "content": "How long does a refund take to arrive?"
+      }
+    ],
+    "output": [
+      {
+        "role": "assistant",
+        "content": "Refunds usually arrive within 10 business days."
+      }
+    ],
+    "scores": null,
+    "metadata": {},
+    "metrics": {
+      "prompt_tokens": 0,
+      "completion_tokens": 0
+    }
+  },
+  {
+    "id": "row-5",
+    "span_id": "span-root-5",
+    "root_span_id": "span-root-5",
+    "experiment_id": "exp-example",
+    "_is_merge": false,
+    "created": "2026-12-06T10:00:00.000Z",
+    "is_root": true,
+    "span_parents": [],
+    "span_attributes": {
+      "name": "eval",
+      "type": "eval"
+    },
+    "input": {
+      "question": "Can I exchange an item instead of getting a refund?"
+    },
+    "output": "Exchanges are not possible.",
+    "expected": null,
+    "error": null,
+    "tags": [],
+    "scores": {
+      "Factuality": 0
+    },
+    "metadata": {
+      "caseId": "refund-005"
+    },
+    "metrics": {
+      "start": 1796542800,
+      "end": 1796542801
+    }
+  },
+  {
+    "id": "row-5-llm",
+    "span_id": "span-llm-5",
+    "root_span_id": "span-root-5",
+    "experiment_id": "exp-example",
+    "_is_merge": false,
+    "created": "2026-12-06T10:00:00.200Z",
+    "is_root": false,
+    "span_parents": [
+      "span-root-5"
+    ],
+    "span_attributes": {
+      "name": "Chat Completion",
+      "type": "llm"
+    },
+    "input": [
+      {
+        "role": "user",
+        "content": "Can I exchange an item instead of getting a refund?"
+      }
+    ],
+    "output": [
+      {
+        "role": "assistant",
+        "content": "Exchanges are not possible."
+      }
+    ],
+    "scores": null,
+    "metadata": {},
+    "metrics": {
+      "prompt_tokens": 0,
+      "completion_tokens": 0
+    }
+  },
+  {
+    "id": "row-6",
+    "span_id": "span-root-6",
+    "root_span_id": "span-root-6",
+    "experiment_id": "exp-example",
+    "_is_merge": false,
+    "created": "2026-12-06T10:00:00.000Z",
+    "is_root": true,
+    "span_parents": [],
+    "span_attributes": {
+      "name": "eval",
+      "type": "eval"
+    },
+    "input": {
+      "question": "I lost my receipt. Can I still return the item?"
+    },
+    "output": "Yes. We can find the order from your email address or the card used to pay.",
+    "expected": null,
+    "error": null,
+    "tags": [],
+    "scores": {
+      "Factuality": 1
+    },
+    "metadata": {
+      "caseId": "refund-006"
+    },
+    "metrics": {
+      "start": 1796542800,
+      "end": 1796542801
+    }
+  },
+  {
+    "id": "row-6-llm",
+    "span_id": "span-llm-6",
+    "root_span_id": "span-root-6",
+    "experiment_id": "exp-example",
+    "_is_merge": false,
+    "created": "2026-12-06T10:00:00.200Z",
+    "is_root": false,
+    "span_parents": [
+      "span-root-6"
+    ],
+    "span_attributes": {
+      "name": "Chat Completion",
+      "type": "llm"
+    },
+    "input": [
+      {
+        "role": "user",
+        "content": "I lost my receipt. Can I still return the item?"
+      }
+    ],
+    "output": [
+      {
+        "role": "assistant",
+        "content": "Yes. We can find the order from your email address or the card used to pay."
+      }
+    ],
+    "scores": null,
+    "metadata": {},
+    "metrics": {
+      "prompt_tokens": 0,
+      "completion_tokens": 0
+    }
+  }
+]

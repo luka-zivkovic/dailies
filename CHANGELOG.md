@@ -5,6 +5,117 @@ versioning while the public API remains pre-1.0.
 
 ## Unreleased
 
+## 0.5.0 — prepared 2026-12-06, not yet published
+
+- Align the npm package, GitHub Action default, and plugin at 0.5.0 so the
+  README matches what `npx dailies` installs. This pre-1.0 breaking release
+  ships the unversioned public names and the two named formats (ADR-0010),
+  Rubrist v2 evidence (ADR-0008), and abstention-as-not-passing (ADR-0009),
+  plus the fixes below. Configurations and reports written for 0.4.0 can't
+  be read by 0.5.0; recreate them with the `contract` identifiers below.
+  Set the release date here when the package is published.
+
+- **Gate on Promptfoo, DeepEval, or Braintrust results you already have**
+  (ADR-0006 option B, accepted 2026-12-06). A single-format configuration
+  with `candidate.type` and `judge.type` set to `imported` reads one pinned
+  result file: `promptfoo-results` (promptfoo 0.127.0, `results.version`
+  3), `deepeval-test-run` (deepeval 4.3.7), or `braintrust-experiment`
+  (braintrust 4.0.0 experiment records). Every case maps one to one onto the
+  declared corpus by an exact key, or the run stops before deciding. The
+  outcome is the platform's own pass/fail or a Dailies threshold on a named
+  score. The evidence is always `self_reported`, the candidate is recorded
+  as producer-asserted, and a platform-reported error makes the run
+  `inconclusive`. The report gains `judgeType: "imported"` and
+  `importedEvidence`, and imported items carry no attempt ledgers.
+  `dailies digest` also re-pins `judge.digest`. Field mappings
+  (`docs/imported-results.md`) and the runnable examples in
+  `fixtures/examples/imported/` were written from each platform's package
+  sources, not captured runs. Not available in the suite format, and not
+  gate-5 comparator work.
+- **Signed decision records** (ADR-0013, accepted 2026-12-06). `dailies
+  sign` writes a detached Ed25519 signature (`dailies/decision-signature/v1`)
+  over the exact bytes of a single or suite `report.json`, and `dailies
+  verify` checks it against the public keys you trust, failing closed with a
+  named reason. Dailies signs only reports that pass inspection and removes
+  `DAILIES_SIGNING_KEY` from candidate commands' environment. The GitHub
+  Action takes an optional `signing-key` secret and exposes
+  `signature-json`. Report contracts are unchanged.
+- **A single-format decision now accounts for missing evidence and evaluator
+  error** (ADR-0011, ADR-0012, accepted 2026-12-06). The decision rule
+  `dailies/error-bounds/v1` (`docs/error-bounds-v1.md`) promotes only if the
+  policy holds in the worst case consistent with the evidence, blocks only if
+  it fails in the best case, and is otherwise `inconclusive` with a computed
+  work order. With the defaults and complete evidence, decisions are
+  unchanged.
+  - An endpoint that is still unavailable after its last retry (a timeout,
+    a transport failure, HTTP 429, or HTTP 5xx) leaves its item missing,
+    counted both ways. Previously a judge outage was always `inconclusive`
+    and a candidate outage always blocked. `availability.candidate:
+    product_failure` restores the blocking attribution for candidates, and
+    `availability.maxMissingFraction` caps the missing share.
+  - `errorModel` declares how far verdicts are trusted: `none` (the default,
+    stated in the report), `declared` false-pass and false-fail rates
+    (recorded as `self_reported`), or `votes`, where Dailies calls an HTTP
+    judge 3 or 5 times per item and takes the majority. An error model can
+    make a decision `inconclusive` but never reverse it.
+  - `report.json` gains `decisionBasis` (the rule, the precedence row, the
+    resolved error model, the missing items, the bounds, and the work order)
+    and per-item `votes`; `report.md` gains a "Decision basis" section.
+    Report validation recomputes all of it. New exports: `decideWithinBounds`,
+    `consistentTruePasses`, `majorityErrorRate`, `voteErrorUpperBound`,
+    `explainDecision` (now taking the items), and the error-model and
+    availability schemas.
+  - The authored invariant gate has 27 scenarios (54 trials); its candidate
+    transport and timeout scenarios now declare `product_failure`.
+- Clear the dev-only advisories (vite, source-map-js, fast-uri, and the
+  vitest mocker): vitest moves to 4.1.12 and the lockfile takes the patched
+  transitive versions. `npm audit` reports 0 vulnerabilities. This
+  supersedes Dependabot PRs #29 to #32.
+- Smaller CLI fixes from the 2026-12-05 audit: `dailies --version` prints
+  the installed version; an input digest mismatch says how to re-pin the
+  corpus with `dailies digest`; an inadmissible-evidence message names the
+  `trustPolicy` keys that admit it deliberately; a suite report whose
+  provider failed shows the evidence error instead of a 0.0% pass rate, and
+  the CLI prints the first evidence error. The npm package now ships the
+  suite examples and `scripts/mock-rubrist.mjs`.
+- Add the seeded decision-correctness gate (`npm run decision:correctness`,
+  run in CI). It runs the real single-format engine over 27 seeded-truth
+  scenarios, 540 runs, and fails on any false promotion, on nondeterminism,
+  on a failed ADR-0011 or ADR-0012 acceptance check, or when the measured
+  error rates drift from the pinned record that
+  `docs/decision-correctness-v1.md` publishes. Today: 0 false promotions;
+  0 false blocks with 3 or 5 judge votes; the remaining false blocks come
+  from judge noise with no error model declared and from the opt-in
+  `product_failure` attribution. Internal correctness evidence only; it
+  supports no comparative claim.
+- Document the command and HTTP candidate and the HTTP judge wire contracts
+  in `docs/http-contracts.md`, with a minimal judge and the failure-to-decision
+  mapping. They were previously defined only in the source.
+- The single format takes an optional `retry.maxAttempts` (1 to 5; default
+  2, unchanged) for candidate and judge calls. Only timeouts, transport
+  failures, HTTP 429, and HTTP 5xx are retried, honoring `Retry-After` up to
+  5 s. A rate-limited candidate endpoint no longer has to block a release
+  that more attempts would have completed.
+- A single-format run now says which rule decided it. The CLI prints a
+  `reason:` line and `report.md` a "Decided by" line naming the ADR-0005
+  precedence row or the failed thresholds, with the counts that triggered it
+  (for example, "1 of 1000 candidate executions failed: a candidate execution
+  failure blocks the release"). The explanation comes from the same function
+  that makes the decision, and `report.json` records its basis.
+  `explainDecision` and `explainReportDecision` are exported.
+- Upgrade the runtime dependency `zod` from 3.25 to 4.6.7 to take the fix for
+  GHSA-mrhx-c7xc-m3w5 (memory exhaustion while validating oversized
+  constrained collections), which zod 3 does not receive. Validation failures
+  now print one readable line per problem with its path instead of a raw JSON
+  issue list, and numbers must be finite. A candidate-assessment report that
+  omits its resolved `trustPolicy.admissibleClasses` is now refused, as the
+  schema always intended; zod 3 had silently filled in the configuration
+  default.
+- The GitHub Action no longer lets a configuration or run error pass CI as a
+  warning. The CLI exits 2 both for an inconclusive decision and for an error
+  that writes no report; with `fail-on-inconclusive: false` the action now
+  warns only when a fresh `report.json` records `inconclusive`, and fails the
+  step when no report was written or the report disagrees with exit code 2.
 - Give the public API unversioned names (ADR-0010). The suite takes the plain
   names, and the candidate assessment's say so:
   - suite: `parseSuiteConfig`, `suiteConfigSchema`, `SuiteConfig`,

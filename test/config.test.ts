@@ -37,6 +37,14 @@ describe('config validation', () => {
     expect(() => parseSingleConfig({ ...validConfig, timeoutMs: 1.5 })).toThrow();
   });
 
+  it('accepts retry.maxAttempts from 1 to 5 and leaves it unset by default', () => {
+    expect(parseSingleConfig(validConfig).retry).toBeUndefined();
+    expect(parseSingleConfig({ ...validConfig, retry: { maxAttempts: 5 } }).retry).toEqual({ maxAttempts: 5 });
+    expect(() => parseSingleConfig({ ...validConfig, retry: { maxAttempts: 0 } })).toThrow();
+    expect(() => parseSingleConfig({ ...validConfig, retry: { maxAttempts: 6 } })).toThrow();
+    expect(() => parseSingleConfig({ ...validConfig, retry: { maxAttempts: 2, backoff: 'none' } })).toThrow();
+  });
+
   it('accepts an http candidate and http judge with headers', () => {
     const config = parseSingleConfig({
       ...validConfig,

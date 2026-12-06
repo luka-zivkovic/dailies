@@ -10,7 +10,7 @@ export function singleContractForBytes(
   path: string,
   bytes: string | Buffer,
   expectedItems: number,
-): Pick<SingleConfig, 'contract' | 'schemaVersion' | 'inputs' | 'scope' | 'trustPolicy'> {
+): Pick<SingleConfig, 'contract' | 'schemaVersion' | 'inputs' | 'scope' | 'trustPolicy' | 'availability' | 'errorModel'> {
   return {
     contract: 'dailies/single-config/v1',
     schemaVersion: 1,
@@ -27,13 +27,15 @@ export function singleContractForBytes(
       },
     },
     trustPolicy: { admissibleClasses: ['verified', 'deterministic'] },
+    availability: { candidate: 'missing_evidence' },
+    errorModel: { kind: 'none' },
   };
 }
 
 export function singleContractForPath(
   path: string,
   expectedItems?: number,
-): Pick<SingleConfig, 'contract' | 'schemaVersion' | 'inputs' | 'scope' | 'trustPolicy'> {
+): Pick<SingleConfig, 'contract' | 'schemaVersion' | 'inputs' | 'scope' | 'trustPolicy' | 'availability' | 'errorModel'> {
   const bytes = readFileSync(path);
   const count = expectedItems ?? bytes.toString('utf8').split('\n').filter((line) => line.trim()).length;
   return singleContractForBytes(path, bytes, count);

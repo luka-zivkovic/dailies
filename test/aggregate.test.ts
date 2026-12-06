@@ -216,89 +216,92 @@ describe('decideExitCode', () => {
 });
 
 describe('decideDecision thresholds with admissible trust', () => {
-  const totals = {
-    total: 10,
-    passed: 9,
-    failed: 1,
-    abstained: 0,
-    errored: 0,
-    candidateErrored: 0,
-    judgeErrored: 0,
-    protocolErrored: 0,
-    evaluated: 10,
-    evaluationCoverage: 1,
-    passRate: 0.9,
-    regressions: 1,
-    comparisonCounts: {
-      regression: 1,
-      improvement: 0,
-      stable_pass: 8,
-      stable_fail: 0,
-      unpaired: 1,
-    },
-    allErrored: false,
-  };
+  const failedAttempt = (errorKind: 'timeout' | 'execution' | 'protocol' | 'unknown', retryable: boolean) =>
+    [{ attempt: 1, outcome: 'error' as const, errorKind, retryable }];
+  // 8 stable passes, 1 regression, 1 unpaired pass: 90% passing, 1 regression.
+  const judged = (): ItemResult[] => [
+    ...Array.from({ length: 8 }, (_, index) => item({ id: `stable-${index}`, baseline_label: 'pass' })),
+    item({ id: 'regressed', baseline_label: 'pass', pass: false, regression: true }),
+    item({ id: 'unpaired' }),
+  ];
+  const decide = (
+    items: ItemResult[],
+    thresholds: { minPassRate: number; maxRegressions: number },
+    availability: { candidate: 'missing_evidence' | 'product_failure' } = { candidate: 'missing_evidence' },
+  ) => decideDecision({ items, thresholds, trustAdmissible: true, errorModel: { kind: 'none' }, availability });
+  const replaceLast = (replacement: ItemResult) => [...judged().slice(0, -1), replacement];
 
   it('promotes when pass rate and regressions are within thresholds', () => {
-    expect(decideDecision(totals, { minPassRate: 0.9, maxRegressions: 1 }, true)).toBe('promote');
+    expect(decide(judged(), { minPassRate: 0.9, maxRegressions: 1 })).toBe('promote');
   });
 
   it('blocks when pass rate is below the threshold', () => {
-    expect(decideDecision(totals, { minPassRate: 0.95, maxRegressions: 5 }, true)).toBe('block');
+    expect(decide(judged(), { minPassRate: 0.95, maxRegressions: 5 })).toBe('block');
   });
 
   it('blocks when regressions exceed the threshold even if pass rate is fine', () => {
-    expect(decideDecision(totals, { minPassRate: 0.5, maxRegressions: 0 }, true)).toBe('block');
+    expect(decide(judged(), { minPassRate: 0.5, maxRegressions: 0 })).toBe('block');
   });
 
-  it('is inconclusive when any item lacks completed judge evidence', () => {
-    const partial = {
-      ...totals,
-      passed: 8,
-      failed: 2,
-      errored: 1,
-      judgeErrored: 1,
-      evaluated: 9,
-      evaluationCoverage: 0.9,
-      passRate: 0.8,
-    };
-    expect(decideDecision(partial, { minPassRate: 0.5, maxRegressions: 10 }, true)).toBe(
-      'inconclusive',
-    );
+  it('is inconclusive when a missing item could change the decision (ADR-0012)', () => {
+    const missing = replaceLast(item({
+      id: 'unpaired',
+      error: 'judge timed out',
+      errorKind: 'timeout',
+      attempts: { candidate: [{ attempt: 1, outcome: 'success' }], judge: failedAttempt('timeout', true) },
+    }));
+    // 8 of 10 known passes: the missing item decides whether 90% is reached.
+    expect(decide(missing, { minPassRate: 0.9, maxRegressions: 1 })).toBe('inconclusive');
+  });
+
+  it('decides despite a missing item that cannot change the decision (ADR-0012)', () => {
+    const missing = replaceLast(item({
+      id: 'unpaired',
+      error: 'judge timed out',
+      errorKind: 'timeout',
+      attempts: { candidate: [{ attempt: 1, outcome: 'success' }], judge: failedAttempt('timeout', true) },
+    }));
+    expect(decide(missing, { minPassRate: 0.5, maxRegressions: 10 })).toBe('promote');
+    expect(decide(missing, { minPassRate: 0.95, maxRegressions: 10 })).toBe('block');
+  });
+
+  it('keeps a judge failure that is not an availability gap inconclusive (ADR-0005, row 1)', () => {
+    const broken = replaceLast(item({ id: 'unpaired', error: 'judge HTTP 401', errorKind: 'unknown' }));
+    expect(decide(broken, { minPassRate: 0.5, maxRegressions: 10 })).toBe('inconclusive');
   });
 
   it('blocks when a required candidate execution fails', () => {
-    const candidateFailure = {
-      ...totals,
-      passed: 9,
-      failed: 1,
-      errored: 1,
-      candidateErrored: 1,
-      evaluated: 9,
-      evaluationCoverage: 0.9,
-      passRate: 0.9,
-      regressions: 0,
-    };
-    expect(decideDecision(candidateFailure, { minPassRate: 0.5, maxRegressions: 10 }, true)).toBe(
-      'block',
-    );
+    const candidateFailure = replaceLast(item({
+      id: 'unpaired',
+      error: 'candidate exited 1',
+      errorStage: 'candidate',
+      errorKind: 'execution',
+      attempts: { candidate: failedAttempt('execution', false) },
+    }));
+    expect(decide(candidateFailure, { minPassRate: 0.5, maxRegressions: 10 })).toBe('block');
+  });
+
+  it('attributes a candidate availability failure by policy (ADR-0012)', () => {
+    const unavailable = replaceLast(item({
+      id: 'unpaired',
+      error: 'candidate timed out',
+      errorStage: 'candidate',
+      errorKind: 'timeout',
+      attempts: { candidate: failedAttempt('timeout', true) },
+    }));
+    expect(decide(unavailable, { minPassRate: 0.5, maxRegressions: 10 })).toBe('promote');
+    expect(decide(unavailable, { minPassRate: 0.5, maxRegressions: 10 }, { candidate: 'product_failure' }))
+      .toBe('block');
   });
 
   it('is inconclusive on a candidate protocol error', () => {
-    const protocolFailure = {
-      ...totals,
-      passed: 9,
-      failed: 1,
-      errored: 1,
-      candidateErrored: 1,
-      protocolErrored: 1,
-      evaluated: 9,
-      evaluationCoverage: 0.9,
-      passRate: 0.9,
-      regressions: 0,
-    };
-    expect(decideDecision(protocolFailure, { minPassRate: 0.5, maxRegressions: 10 }, true)).toBe(
-      'inconclusive',
-    );
+    const protocolFailure = replaceLast(item({
+      id: 'unpaired',
+      error: 'candidate response broke the contract',
+      errorStage: 'candidate',
+      errorKind: 'protocol',
+      attempts: { candidate: failedAttempt('protocol', false) },
+    }));
+    expect(decide(protocolFailure, { minPassRate: 0.5, maxRegressions: 10 })).toBe('inconclusive');
   });
 });

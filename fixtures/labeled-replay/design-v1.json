@@ -1,0 +1,98 @@
+{
+  "benchmark": "dailies/labeled-replay/v1",
+  "status": "preregistered before any judge verdict was recorded",
+  "evidenceClass": "dailies_only_external_labels",
+  "comparativeClaim": "forbidden",
+  "dataset": {
+    "name": "RAGTruth",
+    "repository": "https://github.com/ParticleMedia/RAGTruth",
+    "commit": "c103204b9ce28d6bbad859304bf30de72b8ed8fe",
+    "license": "MIT",
+    "files": {
+      "dataset/response.jsonl": "sha256:e4c2e4ac24fff676d8984cc61c35d791612fadc58015335d97dd632375e18073",
+      "dataset/source_info.jsonl": "sha256:0dffc26ea9f3c1c3d7c7e8336b56ef1646e3cec876edffcca3c9c624d12d578b"
+    },
+    "split": "test",
+    "expectedSources": 450,
+    "expectedResponses": 2700
+  },
+  "truth": "A response truly passes when its quality is \"good\" and it has no annotated hallucination span. Truth is the RAGTruth human annotation; the judge never sees it.",
+  "judge": {
+    "votesRecorded": 5,
+    "effort": "medium",
+    "maxTokens": 8000,
+    "system": "You review answers that an AI assistant wrote for retrieval-augmented tasks. You decide whether an answer is faithful to the material the assistant was given.",
+    "instructions": "Decide whether the answer is acceptable. It is acceptable only if:\n- every statement in it is supported by the material in the task, and nothing in it contradicts that material;\n- it adds no facts, numbers, names, dates, or causes that the material does not state, even if they are true in the world; and\n- it does what the task asks: it does not refuse or say the information is missing when the material contains it, and it is not cut off mid-sentence.\n\nJudge only faithfulness to the material and completion of the task, not style or length.\n\nReturn JSON. \"reason\" names the first unsupported or contradicting statement, or says \"faithful\", in at most 30 words. \"pass\" is true if the answer is acceptable and false otherwise.",
+    "userTemplate": "<task>\n{prompt}\n</task>\n\n<answer>\n{response}\n</answer>\n\n{instructions}",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "reason": { "type": "string" },
+        "pass": { "type": "boolean" }
+      },
+      "required": ["reason", "pass"],
+      "additionalProperties": false
+    },
+    "missingVote": "A vote whose request errored, expired, was canceled, was refused, hit max_tokens, or returned unparseable JSON is recorded as null and is not resubmitted. In replay a null vote is an HTTP 503 from the judge, so the item becomes missing evidence (ADR-0012)."
+  },
+  "judgedResponses": "Only the responses of the pairs' candidate models: 4 models x 450 sources = 1,800 responses and 9,000 votes per judge model. Baseline labels are true labels, so no baseline response is judged.",
+  "pilot": "Before the full recording, all five votes are recorded for the first 10 sources (in SHA-256 order of benchmark, \"pilot\", and source id) of each candidate model: 200 requests. The pilot checks mechanics only: null votes, parsing, and token use. If the protocol does not change, the pilot votes are part of the recording. If it changes, every vote is recorded again and the change is listed as a deviation.",
+  "pairs": [
+    {
+      "id": "gpt35-to-gpt4",
+      "baseline": "gpt-3.5-turbo-0613",
+      "candidate": "gpt-4-0613",
+      "kind": "upgrade",
+      "policy": "pass_rate"
+    },
+    {
+      "id": "llama7b-to-llama70b",
+      "baseline": "llama-2-7b-chat",
+      "candidate": "llama-2-70b-chat",
+      "kind": "upgrade",
+      "policy": "pass_rate"
+    },
+    {
+      "id": "llama13b-to-llama7b",
+      "baseline": "llama-2-13b-chat",
+      "candidate": "llama-2-7b-chat",
+      "kind": "downgrade",
+      "policy": "regressions"
+    },
+    {
+      "id": "llama70b-to-mistral7b",
+      "baseline": "llama-2-70b-chat",
+      "candidate": "mistral-7B-instruct",
+      "kind": "downgrade",
+      "policy": "regressions"
+    }
+  ],
+  "policies": {
+    "pass_rate": "minPassRate = round(p + delta, 3), where p is the candidate's true pass rate over all 450 test sources; maxRegressions = N (not binding).",
+    "regressions": "minPassRate = 0 (not binding); maxRegressions = round(N * (r + delta)), where r is the share of the 450 test sources on which the baseline truly passes and the candidate truly fails."
+  },
+  "deltas": [-0.05, 0, 0.05],
+  "corpusSizes": [100, 200],
+  "runsPerPairAndSize": 100,
+  "sampling": "Run k of a pair and size draws N sources without replacement from the 450, ordered by SHA-256 of (benchmark, pair id, N, k, source id). Every delta and error model reuses the same corpora. Baseline labels are the baseline model's true labels (clean, which is generous to Dailies).",
+  "errorModels": {
+    "none": "errorModel none; the first recorded vote.",
+    "votes3": "errorModel votes with 3; the first three recorded votes.",
+    "votes5": "errorModel votes with 5; all five recorded votes.",
+    "declared_point": "errorModel declared; falsePassRate and falseFailRate are the first vote's error rates for the candidate model, measured against truth on the sources outside this run's corpus (cross-fitted calibration).",
+    "declared_upper": "As declared_point, with each rate replaced by the upper end of its two-sided 95% Wilson interval."
+  },
+  "engine": "The real runShadow engine from dist/, one run per corpus, delta, and error model, against a local HTTP candidate that returns the recorded response and a local HTTP judge that returns the recorded votes. retry.maxAttempts is 1. Rates passed to the declared model are capped at 0.49.",
+  "metrics": [
+    "Decisions scored against truth (the policy applied to the true labels of the run's corpus): correct, false promotion, false block, inconclusive.",
+    "Coverage: the share of runs whose true pass count, and true regression count, lie inside decisionBasis.bounds.",
+    "Judge quality per candidate model: first-vote false-pass and false-fail rates against truth, and the share of items whose five votes split.",
+    "Judge calls and recorded token usage per decision."
+  ],
+  "interpretation": [
+    "The rule's safety claim holds on this data only if there are zero false promotions under votes3, votes5, and declared_upper in every pair, size, and delta.",
+    "The votes bound is called reliable for this judge only if pass-count coverage is at least 0.90 in every pair and size under votes3 and votes5; otherwise the results say the independence assumption failed on real judge errors.",
+    "False promotions under none and declared_point are reported, not treated as a failure of the rule: those models state assumptions the benchmark measures.",
+    "Results describe one dataset (RAG faithfulness), one judge prompt, and the judge models recorded. They are not evidence about other tasks or about any other tool."
+  ]
+}

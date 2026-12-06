@@ -1,11 +1,15 @@
 import { spawn, execFile, type ChildProcess } from 'node:child_process';
 import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parseCanonicalSuiteReportBytes } from '../src/suite-report.js';
 import { singleReportSchema } from '../src/report.js';
+import { loadVerificationKey, signDecisionRecord, verifyDecisionRecord } from '../src/signature.js';
+import { generateKeyPairSync } from 'node:crypto';
 
 const projectRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const cliPath = join(projectRoot, 'dist', 'cli.js');
@@ -143,6 +147,30 @@ describe('fixtures/examples', () => {
       }
     }
     expect(await readFile(join(outDir, 'report.md'), 'utf8')).toContain('PROMOTE');
+
+    // A suite decision record signs and verifies like a single one (ADR-0013).
+    const bytes = await readFile(join(outDir, 'report.json'));
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+    const signature = signDecisionRecord(bytes, privateKey);
+    expect(signature.subject).toMatchObject({ contract: 'dailies/suite-report/v1', decision: 'promote' });
+    const trusted = loadVerificationKey(publicKey.export({ type: 'spki', format: 'pem' }) as string);
+    expect(verifyDecisionRecord(bytes, signature, [trusted])).toMatchObject({ verified: true });
+  });
+
+  it('suite report names the evidence error instead of a 0% pass rate when the provider is down', async () => {
+    // Reserve a port, then free it, so nothing is listening there.
+    const probe = createServer();
+    await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
+    const { port } = probe.address() as AddressInfo;
+    await new Promise<void>((resolve) => probe.close(() => resolve()));
+    const configPath = await stageExample('suite', `http://127.0.0.1:${port}`);
+    const result = await runCli(configPath);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain('First evidence error: Rubrist batch submit transport failed');
+    const markdown = await readFile(join(dirname(configPath), 'dailies-out', 'report.md'), 'utf8');
+    expect(markdown).toContain('- Candidate evidence: **integrity_failure** (0/3 items evaluated); not a pass rate');
+    expect(markdown).toContain('- Evidence error: Rubrist batch submit transport failed');
+    expect(markdown).not.toContain('Candidate pass rate: 0.0%');
   });
 
   it('suite blocks when the stub scripts a failing criterion', async () => {

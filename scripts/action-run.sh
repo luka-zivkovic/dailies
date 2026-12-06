@@ -7,11 +7,18 @@
 #   DAILIES_VERSION               dailies npm version passed to npx (default: latest)
 #   DAILIES_FAIL_ON_INCONCLUSIVE  true|false (default: true)
 #   DAILIES_SUMMARY               true|false (default: true)
+#   DAILIES_ACTION_SIGNING_KEY    optional PEM Ed25519 private key; when set,
+#                                 report.json is signed and a signing failure
+#                                 fails the step. It is unset before the release
+#                                 run, so the candidate never sees it.
 #
 # Exit-code mapping (never maps inconclusive to success silently):
 #   0 -> promote      step succeeds (only if report.json also says promote)
 #   1 -> block        step fails
 #   2 -> inconclusive step fails, or warns when DAILIES_FAIL_ON_INCONCLUSIVE=false
+#                     and a fresh report.json records 'inconclusive'. The CLI also
+#                     exits 2 on configuration and run errors, which write no
+#                     report; those always fail the step.
 #   other             step fails with that code
 set -euo pipefail
 
@@ -19,6 +26,8 @@ config="${DAILIES_CONFIG:-}"
 version="${DAILIES_VERSION:-latest}"
 fail_on_inconclusive="${DAILIES_FAIL_ON_INCONCLUSIVE:-true}"
 summary="${DAILIES_SUMMARY:-true}"
+signing_key="${DAILIES_ACTION_SIGNING_KEY:-}"
+unset DAILIES_ACTION_SIGNING_KEY DAILIES_SIGNING_KEY
 
 fail() {
   echo "::error::$1"
@@ -92,6 +101,7 @@ fresh() {
 }
 
 decision=""
+decision_from_report=false
 if fresh "$report_json" "$before_json"; then
   decision="$(node -e '
     const { readFileSync } = require("node:fs");
@@ -101,10 +111,21 @@ if fresh "$report_json" "$before_json"; then
       if (["promote", "block", "inconclusive"].includes(decision)) process.stdout.write(decision);
     } catch {}
   ' "$report_json")"
+  [ -z "$decision" ] || decision_from_report=true
 else
   report_json=""
 fi
 fresh "$report_md" "$before_md" || report_md=""
+
+# Sign the decision record (ADR-0013). The key reaches only the sign command.
+signature_json=""
+if [ -n "$signing_key" ] && [ -n "$report_json" ]; then
+  signature_json="${report_json%.json}.signature.json"
+  rm -f "$signature_json"
+  if ! DAILIES_SIGNING_KEY="$signing_key" npx --yes "dailies@${version}" sign --report "$report_json" --out "$signature_json"; then
+    fail "could not sign report.json with the signing-key input; refusing to leave the decision record unsigned" 2
+  fi
+fi
 
 if [ -z "$decision" ]; then
   case "$code" in
@@ -120,6 +141,7 @@ if [ -n "${GITHUB_OUTPUT:-}" ]; then
     echo "exit-code=$code"
     echo "report-json=$report_json"
     echo "report-md=$report_md"
+    echo "signature-json=$signature_json"
   } >> "$GITHUB_OUTPUT"
 fi
 
@@ -131,6 +153,7 @@ fi
 echo "dailies decision: $decision (exit code $code)"
 [ -z "$report_json" ] || echo "report: $report_json"
 [ -z "$report_md" ] || echo "report: $report_md"
+[ -z "$signature_json" ] || echo "signature: $signature_json"
 
 case "$code" in
   0)
@@ -142,6 +165,12 @@ case "$code" in
     fail "Dailies blocked the release: complete, admissible evidence shows a policy violation" 1
     ;;
   2)
+    if [ "$decision_from_report" != true ]; then
+      fail "Dailies exited 2 without writing a report: the configuration or run failed before a decision was made. This is never downgraded to a warning, even when fail-on-inconclusive is false" 2
+    fi
+    if [ "$decision" != inconclusive ]; then
+      fail "dailies exited 2 but report.json records '$decision'; refusing to downgrade the disagreement to a warning" 2
+    fi
     if [ "$fail_on_inconclusive" = true ]; then
       fail "Dailies was inconclusive: required evidence is missing, failed, or not trusted; this is not a pass" 2
     fi

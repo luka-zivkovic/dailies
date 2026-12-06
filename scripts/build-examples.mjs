@@ -23,6 +23,7 @@ import {
   evaluatorSuiteManifestDigest,
   verifyEvaluatorSuiteManifest,
 } from '../dist/suite-manifest.js';
+import { importedExampleFiles } from './build-imported-examples.mjs';
 import { mockEvaluatorIdentity, mockSkillDigest } from './mock-rubrist.mjs';
 
 const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -151,7 +152,7 @@ async function calibrationArtifact(manifest, member) {
   return { bytes, artifact: parseCanonicalBinaryCalibrationBytes(bytes) };
 }
 
-/** Build both examples into `outDir`; returns the relative paths written. */
+/** Build every example into `outDir`; returns the relative paths written. */
 export async function buildExamples(outDir) {
   const manifest = await loadManifest();
   const manifestBytes = Buffer.from(canonicalJson(manifest));
@@ -260,6 +261,9 @@ export async function buildExamples(outDir) {
   files.set('suite-calibrated/cases.jsonl', casesBytes);
   files.set('suite-calibrated/suite-manifest.json', manifestBytes);
   files.set('suite-calibrated/dailies.config.json', Buffer.from(JSON.stringify(calibratedConfig, null, 2) + '\n'));
+
+  // Single-format result imports (ADR-0006).
+  for (const [relativePath, bytes] of importedExampleFiles()) files.set(relativePath, bytes);
 
   for (const [relativePath, bytes] of files) {
     const target = join(outDir, relativePath);

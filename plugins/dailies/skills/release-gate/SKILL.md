@@ -35,12 +35,28 @@ Every result carries a trust class, and the report keeps them distinct:
   Dailies checked its pinned identity, coverage, and digests. Admissible.
 - **deterministic** — a reproducible check such as the built-in exact-match
   judge. Anyone can rerun it and get the same answer. Admissible.
-- **self_reported** — a generic HTTP judge asserted the result and nothing
+- **self_reported** — a generic HTTP judge, or an imported Promptfoo,
+  DeepEval, or Braintrust result file, asserted the result and nothing
   verified it. Not admissible on its own; the customer policy must record an
   explicit override with a reason before it can count, and the override
   admits the evidence without upgrading its trust class.
 
 The starter config admits only `deterministic` evidence.
+
+To wire a real candidate or an HTTP judge, follow the request and response
+shapes in
+[docs/http-contracts.md](https://github.com/luka-zivkovic/dailies/blob/main/docs/http-contracts.md);
+it includes a minimal judge to start from and says which failures block and
+which leave the run inconclusive.
+
+If the user already has a Promptfoo, DeepEval, or Braintrust result file,
+Dailies can gate on it directly: set `candidate.type` and `judge.type` to
+`imported` as shown in
+[docs/imported-results.md](https://github.com/luka-zivkovic/dailies/blob/main/docs/imported-results.md).
+Every case must map one to one onto the corpus by an exact key. Tell the user
+to check their file against the documented field mapping for their platform
+version first, because the mappings were written from package sources rather
+than captured runs.
 
 ## 3. Run the evaluation
 
@@ -93,8 +109,9 @@ rewrites only `inputs.digest` and `scope.expectedItems`. Add
 Use the composite action instead of hand-written shell. It runs the pinned
 npm release, appends `report.md` to the job summary, fails on `block`, and
 fails on `inconclusive` unless `fail-on-inconclusive: 'false'` is set (then
-it warns and the `decision` output still says `inconclusive`). Node.js 20 or
-newer must be set up first:
+it warns and the `decision` output still says `inconclusive`). A
+configuration or run error that writes no report always fails the step.
+Node.js 20 or newer must be set up first:
 
 ```yaml
 - uses: actions/setup-node@v4

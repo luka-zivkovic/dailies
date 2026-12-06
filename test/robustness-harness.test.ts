@@ -26,8 +26,8 @@ describe('Batch 6 authored invariant robustness gate', () => {
       evidenceClass: 'authored_correctness_only',
       comparativeClaim: 'forbidden',
       summary: {
-        scenarios: 24,
-        trials: 48,
+        scenarios: 27,
+        trials: 54,
         falsePromotions: 0,
         falseBlocks: 0,
         exactOracleMismatches: 0,
@@ -48,7 +48,7 @@ describe('Batch 6 authored invariant robustness gate', () => {
       },
     });
     expect(run.scenarioSetDigest)
-      .toBe('sha256:afbaf31e00481a9cd60f8389bd1f1a9d142bdd69939e48d542d2f6671d3734cc');
+      .toBe('sha256:b8e14000b00a0dca8cedceac019270179cc88098bebaf91605be4f6527804708');
     expect(run.environment.isolation.validatedLoopbackEndpoints).toBeGreaterThan(0);
     expect(run.environment.isolation.credentialVariablesRemoved).toBeGreaterThanOrEqual(0);
     expect(run.environment.isolation.proxyVariablesRemoved).toBeGreaterThanOrEqual(0);
@@ -98,6 +98,15 @@ describe('Batch 6 authored invariant robustness gate', () => {
         errorKind: 'transport',
       },
       calls: { candidate: 2, evidenceProvider: 0 },
+    });
+    expect(byId.get('timeout-candidate-missing-evidence-inconclusive')).toMatchObject({
+      native: { terminal: 'report', decision: 'inconclusive' },
+      normalized: { releaseSignal: 'no_decision', observationClass: 'evidence_timeout', errorKind: 'timeout' },
+      calls: { candidate: 2, evidenceProvider: 0 },
+    });
+    expect(byId.get('partial-coverage-identified-worst-case-promotes')).toMatchObject({
+      native: { terminal: 'report', decision: 'promote' },
+      calls: { candidate: 2, evidenceProvider: 3 },
     });
     expect(byId.get('scope-input-identity-mismatch-aborts')).toMatchObject({
       exitCode: null,

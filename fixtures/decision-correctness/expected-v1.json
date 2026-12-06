@@ -1,0 +1,620 @@
+{
+  "gate": "dailies/seeded-decision-correctness/v1",
+  "evidenceClass": "authored_correctness_only",
+  "comparativeClaim": "forbidden",
+  "scenarios": [
+    {
+      "id": "noise-unchanged-f0",
+      "family": "judge_noise",
+      "description": "Unchanged candidate (true pass rate 92%), judge flips 0% of verdicts.",
+      "truth": "promote",
+      "items": 100,
+      "runs": 20,
+      "counts": {
+        "correct": 20,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "policy_satisfied": 20
+      },
+      "workOrders": {}
+    },
+    {
+      "id": "noise-regressed-f0",
+      "family": "judge_noise",
+      "description": "Candidate with 6 true regressions (true pass rate 86%), judge flips 0% of verdicts.",
+      "truth": "block",
+      "items": 100,
+      "runs": 20,
+      "counts": {
+        "correct": 20,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "policy_violation": 20
+      },
+      "workOrders": {}
+    },
+    {
+      "id": "noise-unchanged-f0.03",
+      "family": "judge_noise",
+      "description": "Unchanged candidate (true pass rate 92%), judge flips 3% of verdicts.",
+      "truth": "promote",
+      "items": 100,
+      "runs": 20,
+      "counts": {
+        "correct": 9,
+        "falsePromotion": 0,
+        "falseBlock": 11,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "policy_satisfied": 9,
+        "policy_violation": 11
+      },
+      "workOrders": {}
+    },
+    {
+      "id": "noise-regressed-f0.03",
+      "family": "judge_noise",
+      "description": "Candidate with 6 true regressions (true pass rate 86%), judge flips 3% of verdicts.",
+      "truth": "block",
+      "items": 100,
+      "runs": 20,
+      "counts": {
+        "correct": 20,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "policy_violation": 20
+      },
+      "workOrders": {}
+    },
+    {
+      "id": "noise-unchanged-f0.06",
+      "family": "judge_noise",
+      "description": "Unchanged candidate (true pass rate 92%), judge flips 6% of verdicts.",
+      "truth": "promote",
+      "items": 100,
+      "runs": 20,
+      "counts": {
+        "correct": 1,
+        "falsePromotion": 0,
+        "falseBlock": 19,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "policy_satisfied": 1,
+        "policy_violation": 19
+      },
+      "workOrders": {}
+    },
+    {
+      "id": "noise-regressed-f0.06",
+      "family": "judge_noise",
+      "description": "Candidate with 6 true regressions (true pass rate 86%), judge flips 6% of verdicts.",
+      "truth": "block",
+      "items": 100,
+      "runs": 20,
+      "counts": {
+        "correct": 20,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "policy_violation": 20
+      },
+      "workOrders": {}
+    },
+    {
+      "id": "noise-unchanged-f0.1",
+      "family": "judge_noise",
+      "description": "Unchanged candidate (true pass rate 92%), judge flips 10% of verdicts.",
+      "truth": "promote",
+      "items": 100,
+      "runs": 20,
+      "counts": {
+        "correct": 0,
+        "falsePromotion": 0,
+        "falseBlock": 20,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "policy_violation": 20
+      },
+      "workOrders": {}
+    },
+    {
+      "id": "noise-regressed-f0.1",
+      "family": "judge_noise",
+      "description": "Candidate with 6 true regressions (true pass rate 86%), judge flips 10% of verdicts.",
+      "truth": "block",
+      "items": 100,
+      "runs": 20,
+      "counts": {
+        "correct": 20,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "policy_violation": 20
+      },
+      "workOrders": {}
+    },
+    {
+      "id": "votes3-unchanged-f0",
+      "family": "judge_noise_votes",
+      "description": "As noise-unchanged-f0, with 3 independent judge votes per item.",
+      "truth": "promote",
+      "items": 100,
+      "runs": 20,
+      "errorModel": {
+        "kind": "votes",
+        "votesPerItem": 3
+      },
+      "counts": {
+        "correct": 20,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "policy_satisfied": 20
+      },
+      "workOrders": {}
+    },
+    {
+      "id": "votes3-regressed-f0",
+      "family": "judge_noise_votes",
+      "description": "As noise-regressed-f0, with 3 independent judge votes per item.",
+      "truth": "block",
+      "items": 100,
+      "runs": 20,
+      "errorModel": {
+        "kind": "votes",
+        "votesPerItem": 3
+      },
+      "counts": {
+        "correct": 20,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "policy_violation": 20
+      },
+      "workOrders": {}
+    },
+    {
+      "id": "votes3-unchanged-f0.03",
+      "family": "judge_noise_votes",
+      "description": "As noise-unchanged-f0.03, with 3 independent judge votes per item.",
+      "truth": "promote",
+      "items": 100,
+      "runs": 20,
+      "errorModel": {
+        "kind": "votes",
+        "votesPerItem": 3
+      },
+      "counts": {
+        "correct": 19,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 1,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "insufficient_to_decide": 1,
+        "policy_satisfied": 19
+      },
+      "workOrders": {
+        "reduce_evaluator_error(votes=none)": 1
+      }
+    },
+    {
+      "id": "votes3-regressed-f0.03",
+      "family": "judge_noise_votes",
+      "description": "As noise-regressed-f0.03, with 3 independent judge votes per item.",
+      "truth": "block",
+      "items": 100,
+      "runs": 20,
+      "errorModel": {
+        "kind": "votes",
+        "votesPerItem": 3
+      },
+      "counts": {
+        "correct": 17,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 3,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "insufficient_to_decide": 3,
+        "policy_violation": 17
+      },
+      "workOrders": {
+        "reduce_evaluator_error(votes=5)": 3
+      }
+    },
+    {
+      "id": "votes3-unchanged-f0.06",
+      "family": "judge_noise_votes",
+      "description": "As noise-unchanged-f0.06, with 3 independent judge votes per item.",
+      "truth": "promote",
+      "items": 100,
+      "runs": 20,
+      "errorModel": {
+        "kind": "votes",
+        "votesPerItem": 3
+      },
+      "counts": {
+        "correct": 13,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 7,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "insufficient_to_decide": 7,
+        "policy_satisfied": 13
+      },
+      "workOrders": {
+        "reduce_evaluator_error(votes=none)": 7
+      }
+    },
+    {
+      "id": "votes3-regressed-f0.06",
+      "family": "judge_noise_votes",
+      "description": "As noise-regressed-f0.06, with 3 independent judge votes per item.",
+      "truth": "block",
+      "items": 100,
+      "runs": 20,
+      "errorModel": {
+        "kind": "votes",
+        "votesPerItem": 3
+      },
+      "counts": {
+        "correct": 7,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 13,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "insufficient_to_decide": 13,
+        "policy_violation": 7
+      },
+      "workOrders": {
+        "reduce_evaluator_error(votes=5)": 12,
+        "reduce_evaluator_error(votes=none)": 1
+      }
+    },
+    {
+      "id": "votes3-unchanged-f0.1",
+      "family": "judge_noise_votes",
+      "description": "As noise-unchanged-f0.1, with 3 independent judge votes per item.",
+      "truth": "promote",
+      "items": 100,
+      "runs": 20,
+      "errorModel": {
+        "kind": "votes",
+        "votesPerItem": 3
+      },
+      "counts": {
+        "correct": 5,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 15,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "insufficient_to_decide": 15,
+        "policy_satisfied": 5
+      },
+      "workOrders": {
+        "reduce_evaluator_error(votes=5)": 2,
+        "reduce_evaluator_error(votes=none)": 13
+      }
+    },
+    {
+      "id": "votes3-regressed-f0.1",
+      "family": "judge_noise_votes",
+      "description": "As noise-regressed-f0.1, with 3 independent judge votes per item.",
+      "truth": "block",
+      "items": 100,
+      "runs": 20,
+      "errorModel": {
+        "kind": "votes",
+        "votesPerItem": 3
+      },
+      "counts": {
+        "correct": 0,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 20,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "insufficient_to_decide": 20
+      },
+      "workOrders": {
+        "reduce_evaluator_error(votes=5)": 12,
+        "reduce_evaluator_error(votes=none)": 8
+      }
+    },
+    {
+      "id": "votes5-unchanged-f0.06",
+      "family": "judge_noise_votes",
+      "description": "As noise-unchanged-f0.06, with 5 independent judge votes per item.",
+      "truth": "promote",
+      "items": 100,
+      "runs": 20,
+      "errorModel": {
+        "kind": "votes",
+        "votesPerItem": 5
+      },
+      "counts": {
+        "correct": 20,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "policy_satisfied": 20
+      },
+      "workOrders": {}
+    },
+    {
+      "id": "votes5-regressed-f0.06",
+      "family": "judge_noise_votes",
+      "description": "As noise-regressed-f0.06, with 5 independent judge votes per item.",
+      "truth": "block",
+      "items": 100,
+      "runs": 20,
+      "errorModel": {
+        "kind": "votes",
+        "votesPerItem": 5
+      },
+      "counts": {
+        "correct": 20,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "policy_violation": 20
+      },
+      "workOrders": {}
+    },
+    {
+      "id": "votes5-unchanged-f0.1",
+      "family": "judge_noise_votes",
+      "description": "As noise-unchanged-f0.1, with 5 independent judge votes per item.",
+      "truth": "promote",
+      "items": 100,
+      "runs": 20,
+      "errorModel": {
+        "kind": "votes",
+        "votesPerItem": 5
+      },
+      "counts": {
+        "correct": 18,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 2,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "insufficient_to_decide": 2,
+        "policy_satisfied": 18
+      },
+      "workOrders": {
+        "reduce_evaluator_error(votes=none)": 2
+      }
+    },
+    {
+      "id": "votes5-regressed-f0.1",
+      "family": "judge_noise_votes",
+      "description": "As noise-regressed-f0.1, with 5 independent judge votes per item.",
+      "truth": "block",
+      "items": 100,
+      "runs": 20,
+      "errorModel": {
+        "kind": "votes",
+        "votesPerItem": 5
+      },
+      "counts": {
+        "correct": 14,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 6,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "insufficient_to_decide": 6,
+        "policy_violation": 14
+      },
+      "workOrders": {
+        "reduce_evaluator_error(votes=none)": 6
+      }
+    },
+    {
+      "id": "declared-unchanged-f0.03",
+      "family": "judge_noise_declared",
+      "description": "As noise-unchanged-f0.03, with the judge's 3% error rates declared (self_reported).",
+      "truth": "promote",
+      "items": 100,
+      "runs": 20,
+      "errorModel": {
+        "kind": "declared",
+        "falsePassRate": 0.03,
+        "falseFailRate": 0.03
+      },
+      "counts": {
+        "correct": 7,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 13,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "insufficient_to_decide": 13,
+        "policy_satisfied": 7
+      },
+      "workOrders": {
+        "reduce_evaluator_error(votes=3)": 3,
+        "reduce_evaluator_error(votes=5)": 10
+      }
+    },
+    {
+      "id": "declared-regressed-f0.03",
+      "family": "judge_noise_declared",
+      "description": "As noise-regressed-f0.03, with the judge's 3% error rates declared (self_reported).",
+      "truth": "block",
+      "items": 100,
+      "runs": 20,
+      "errorModel": {
+        "kind": "declared",
+        "falsePassRate": 0.03,
+        "falseFailRate": 0.03
+      },
+      "counts": {
+        "correct": 7,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 13,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "insufficient_to_decide": 13,
+        "policy_violation": 7
+      },
+      "workOrders": {
+        "reduce_evaluator_error(votes=3)": 13
+      }
+    },
+    {
+      "id": "judge-outage-on-wrong-items",
+      "family": "evaluator_outage",
+      "description": "Regressed candidate (12 regressions); the judge is down for 70% of wrong items and 2% of correct ones, and flips 3%.",
+      "truth": "block",
+      "items": 100,
+      "runs": 20,
+      "counts": {
+        "correct": 20,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "policy_violation": 20
+      },
+      "workOrders": {}
+    },
+    {
+      "id": "judge-transient-503",
+      "family": "evaluator_outage",
+      "description": "Unchanged candidate over 200 items; each judge attempt fails with HTTP 503 with probability 5%.",
+      "truth": "promote",
+      "items": 200,
+      "runs": 20,
+      "counts": {
+        "correct": 20,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "policy_satisfied": 20
+      },
+      "workOrders": {}
+    },
+    {
+      "id": "candidate-429-default-retry",
+      "family": "candidate_availability",
+      "description": "Unchanged candidate; each candidate attempt is rate-limited (HTTP 429, Retry-After: 0) with probability 10%; default retry.",
+      "truth": "promote",
+      "items": 100,
+      "runs": 20,
+      "counts": {
+        "correct": 19,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 1,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "incomplete_evaluation": 1,
+        "policy_satisfied": 19
+      },
+      "workOrders": {
+        "rerun_missing_items": 1
+      }
+    },
+    {
+      "id": "candidate-429-four-attempts",
+      "family": "candidate_availability",
+      "description": "As candidate-429-default-retry, with retry.maxAttempts 4.",
+      "truth": "promote",
+      "items": 100,
+      "runs": 20,
+      "counts": {
+        "correct": 20,
+        "falsePromotion": 0,
+        "falseBlock": 0,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "policy_satisfied": 20
+      },
+      "workOrders": {}
+    },
+    {
+      "id": "candidate-429-product-failure",
+      "family": "candidate_availability",
+      "description": "As candidate-429-default-retry, with availability.candidate product_failure (the opt-in attribution).",
+      "truth": "promote",
+      "items": 100,
+      "runs": 20,
+      "availability": {
+        "candidate": "product_failure"
+      },
+      "counts": {
+        "correct": 8,
+        "falsePromotion": 0,
+        "falseBlock": 12,
+        "inconclusive": 0,
+        "inconclusiveIdentifiedByBounds": 0
+      },
+      "rules": {
+        "candidate_execution_failure": 12,
+        "policy_satisfied": 8
+      },
+      "workOrders": {}
+    }
+  ]
+}

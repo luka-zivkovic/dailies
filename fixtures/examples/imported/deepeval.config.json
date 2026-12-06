@@ -1,0 +1,50 @@
+{
+  "contract": "dailies/single-config/v1",
+  "schemaVersion": 1,
+  "inputs": {
+    "type": "jsonl",
+    "path": "cases.jsonl",
+    "digest": "sha256:c7f4ec5a0221e4048cc05d9d46267ccb066ecc5677d6cfddcb6d9b8032ae59ca"
+  },
+  "scope": {
+    "id": "imported-refund-example",
+    "kind": "regression_corpus",
+    "expectedItems": 6,
+    "collectionProcedure": "Authored refund questions bundled with Dailies to demonstrate result imports.",
+    "population": "The six refund questions in cases.jsonl.",
+    "timeWindow": {
+      "kind": "not_applicable",
+      "reason": "This static regression corpus is not sampled from a time window."
+    }
+  },
+  "candidate": {
+    "type": "imported"
+  },
+  "judge": {
+    "type": "imported",
+    "kind": "deepeval-test-run",
+    "path": "deepeval-test-run.json",
+    "digest": "sha256:a898248196ca1fe836cd996fe3bcfd68f5cea8ebf7eab797899445889c2aa575",
+    "caseKey": "metadata.id",
+    "outcome": {
+      "kind": "score_threshold",
+      "metric": "Answer Relevancy",
+      "minScore": 0.7
+    }
+  },
+  "thresholds": {
+    "minPassRate": 0.75,
+    "maxRegressions": 1
+  },
+  "trustPolicy": {
+    "admissibleClasses": [
+      "self_reported"
+    ],
+    "selfReportedOverride": {
+      "reason": "Example only: the bundled result file was authored by hand to show the import path."
+    }
+  },
+  "output": {
+    "dir": "dailies-out/deepeval"
+  }
+}

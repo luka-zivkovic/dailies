@@ -65,6 +65,8 @@ describe('timeouts', () => {
       thresholds: { minPassRate: 1, maxRegressions: 0 },
       concurrency: 1,
       timeoutMs: 150,
+      // A hung candidate is the product's own defect under this declared policy (ADR-0012).
+      availability: { candidate: 'product_failure' },
       output: { dir: 'unused' },
     };
 

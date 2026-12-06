@@ -40,6 +40,8 @@ describe('end-to-end with mock HTTP candidate and judge', () => {
   let judgeUrl: string;
   /** Ids that should fail on their first candidate request (to exercise retry). */
   const flakyOnce = new Set<string>();
+  /** Inputs rate-limited (HTTP 429, Retry-After: 0) for this many more requests. */
+  const rateLimited = new Map<string, number>();
   /** Inputs whose judge request should hang until the client timeout aborts it. */
   const hangingJudgeInputs = new Set<string>();
   /** Inputs whose judge response should violate the gate contract. */
@@ -53,6 +55,12 @@ describe('end-to-end with mock HTTP candidate and judge', () => {
       if (flakyOnce.has(body.prompt)) {
         flakyOnce.delete(body.prompt);
         res.writeHead(500).end('transient');
+        return;
+      }
+      const limited = rateLimited.get(body.prompt) ?? 0;
+      if (limited > 0) {
+        rateLimited.set(body.prompt, limited - 1);
+        res.writeHead(429, { 'retry-after': '0' }).end('slow down');
         return;
       }
       res
@@ -118,6 +126,25 @@ describe('end-to-end with mock HTTP candidate and judge', () => {
     };
   }
 
+  it('retries a rate-limited candidate up to retry.maxAttempts and records every attempt', async () => {
+    const inputsPath = await writeInputs([{ id: 'limited', input: 'rate limited', baseline_output: 'RATE LIMITED' }]);
+
+    rateLimited.set('rate limited', 3);
+    const byDefault = await runShadow(makeConfig(inputsPath));
+    // Rate limits after the last retry leave the item missing, not failed (ADR-0012).
+    expect(byDefault.decision).toBe('inconclusive');
+    expect(byDefault.decisionBasis.missingItems).toEqual(['limited']);
+    expect(byDefault.items[0]?.attempts.candidate).toHaveLength(2);
+    expect(byDefault.items[0]?.attempts.candidate?.[0]).toMatchObject({ httpStatus: 429, retryable: true, delayBeforeNextMs: 0 });
+
+    rateLimited.set('rate limited', 3);
+    const configured = await runShadow(makeConfig(inputsPath, { retry: { maxAttempts: 4 } }));
+    expect(configured.decision).toBe('promote');
+    expect(configured.items[0]?.attempts.candidate?.map((attempt) => attempt.outcome))
+      .toEqual(['error', 'error', 'error', 'success']);
+    rateLimited.clear();
+  });
+
   it('runs candidate + judge over all inputs and promotes when everything passes', async () => {
     const inputsPath = await writeInputs([
       { id: 'a', input: 'hello', baseline_output: 'HELLO' },
@@ -159,16 +186,19 @@ describe('end-to-end with mock HTTP candidate and judge', () => {
     ]);
   });
 
-  it('counts a persistently failing candidate as a failure (never skipped) and blocks', async () => {
+  it('counts a persistently failing candidate as a failure (never skipped) and blocks under product_failure', async () => {
     const inputsPath = await writeInputs([{ id: 'x', input: 'y', baseline_output: 'Y' }]);
     // Unreachable candidate: fails on the first attempt and on the retry.
-    const config = makeConfig(inputsPath, {
-      candidate: {
-        type: 'http',
-        url: 'http://127.0.0.1:1/generate',
-        bodyTemplate: '{"prompt": {input}}',
-      },
-    });
+    const candidate = {
+      type: 'http' as const,
+      url: 'http://127.0.0.1:1/generate',
+      bodyTemplate: '{"prompt": {input}}',
+    };
+    const byDefault = await runShadow(makeConfig(inputsPath, { candidate }));
+    expect(byDefault.decision).toBe('inconclusive');
+    expect(byDefault.decisionBasis).toMatchObject({ precedence: 'incomplete_evaluation', missingItems: ['x'] });
+
+    const config = makeConfig(inputsPath, { candidate, availability: { candidate: 'product_failure' } });
     const report = await runShadow(config);
 
     expect(report.decision).toBe('block');
@@ -191,7 +221,7 @@ describe('end-to-end with mock HTTP candidate and judge', () => {
     expect(report.items[0]?.error).toMatch(/candidate failed after 2 attempt\(s\)/);
   });
 
-  it('is inconclusive when one judge times out even if threshold slack would promote', async () => {
+  it('decides past a judge timeout only when the missing item cannot change the outcome', async () => {
     hangingJudgeInputs.add('judge-hangs');
     const inputsPath = await writeInputs([
       { id: 'a', input: 'alpha', baseline_output: 'ALPHA' },
@@ -199,9 +229,19 @@ describe('end-to-end with mock HTTP candidate and judge', () => {
       { id: 'c', input: 'gamma', baseline_output: 'GAMMA' },
       { id: 'd', input: 'judge-hangs', baseline_output: 'JUDGE-HANGS' },
     ]);
-    const report = await runShadow(
+    const slack = await runShadow(
       makeConfig(inputsPath, {
         thresholds: { minPassRate: 0.75, maxRegressions: 1 },
+        timeoutMs: 50,
+      }),
+    );
+    // Counted as failing, the missing item still leaves 75%: it cannot change the decision.
+    expect(slack.decision).toBe('promote');
+    expect(slack.decisionBasis.bounds).toEqual({ passCount: { min: 3, max: 4 }, regressions: { min: 0, max: 0 } });
+
+    const report = await runShadow(
+      makeConfig(inputsPath, {
+        thresholds: { minPassRate: 0.8, maxRegressions: 1 },
         timeoutMs: 50,
       }),
     );

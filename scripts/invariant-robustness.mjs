@@ -320,7 +320,10 @@ async function runSingleFixture(mode, seed) {
   let candidateMaxInFlight = 0;
   const completionOrder = [];
   try {
-    const itemCount = mode === 'completion_order' ? 4 : mode === 'partial_coverage' ? 2 : 1;
+    const candidateTransport = mode.startsWith('candidate_transport');
+    const candidateTimeout = mode.startsWith('candidate_timeout');
+    const partialCoverage = mode.startsWith('partial_coverage');
+    const itemCount = mode === 'completion_order' ? 4 : partialCoverage ? 2 : 1;
     const rows = Array.from({ length: itemCount }, (_, index) => ({
       id: `item-${index}`,
       input: `value-${index}`,
@@ -332,14 +335,14 @@ async function runSingleFixture(mode, seed) {
     await writeFile(inputPath, inputBytes);
 
     let candidateUrl;
-    if (mode !== 'candidate_transport') {
+    if (!candidateTransport) {
       candidateServer = createServer(async (request, response) => {
         candidateCalls += 1;
         candidateInFlight += 1;
         candidateMaxInFlight = Math.max(candidateMaxInFlight, candidateInFlight);
         try {
           const body = JSON.parse(await readBody(request));
-          if (mode === 'candidate_timeout') return;
+          if (candidateTimeout) return;
           if (mode === 'completion_order') {
             const index = Number(body.prompt.slice('value-'.length));
             const delay = (index + seed) % 2 === 0 ? 30 : 1;
@@ -362,13 +365,13 @@ async function runSingleFixture(mode, seed) {
     }
 
     let judge;
-    if (['judge_timeout', 'judge_protocol', 'partial_coverage', 'judge_http_503',
-      'judge_clean_admitted', 'judge_clean_unadmitted'].includes(mode)) {
+    if (['judge_timeout', 'judge_protocol', 'partial_coverage', 'partial_coverage_identified',
+      'judge_http_503', 'judge_clean_admitted', 'judge_clean_unadmitted'].includes(mode)) {
       judgeServer = createServer(async (request, response) => {
         judgeCalls += 1;
         const body = JSON.parse(await readBody(request));
         if (mode === 'judge_timeout' ||
-          (mode === 'partial_coverage' && body.input === 'value-1')) return;
+          (partialCoverage && body.input === 'value-1')) return;
         if (mode === 'judge_http_503') {
           response.writeHead(503, { 'content-type': 'application/json' });
           response.end(JSON.stringify({ error: 'authored unavailable' }));
@@ -407,7 +410,9 @@ async function runSingleFixture(mode, seed) {
         bodyTemplate: '{"prompt": {input}}',
       },
       judge,
-      thresholds: mode === 'partial_coverage'
+      // With one of two items missing, only threshold slack for a failing
+      // worst case lets the bounded rule decide (ADR-0012).
+      thresholds: mode === 'partial_coverage_identified'
         ? { minPassRate: 0.5, maxRegressions: 1 }
         : { minPassRate: 1, maxRegressions: 0 },
       trustPolicy: mode === 'judge_clean_unadmitted'
@@ -419,8 +424,13 @@ async function runSingleFixture(mode, seed) {
           }
         : { admissibleClasses: ['deterministic'] },
       concurrency: 4,
-      timeoutMs: mode === 'judge_timeout' || mode === 'candidate_timeout' ||
-        mode === 'partial_coverage' ? FAULT_TIMEOUT_MS : 1_000,
+      timeoutMs: mode === 'judge_timeout' || candidateTimeout ||
+        partialCoverage ? FAULT_TIMEOUT_MS : 1_000,
+      // The original candidate-failure scenarios declare availability failures
+      // product failures; the *_missing modes keep the default (ADR-0012).
+      availability: mode === 'candidate_transport' || mode === 'candidate_timeout'
+        ? { candidate: 'product_failure' }
+        : { candidate: 'missing_evidence' },
       output: { dir: join(dir, 'unused') },
     };
     const report = singleReportSchema.parse(await runShadow(config, {
@@ -590,7 +600,9 @@ async function runSingleCliFixture(tampered) {
     const measuredCandidateCalls = await countLogLines(callLogPath);
     if (tampered) {
       const exactStderr = `dailies error: input artifact digest mismatch: expected ` +
-        `${config.inputs.digest}, observed ${sha256Bytes(inputBytes)}\n`;
+        `${config.inputs.digest}, observed ${sha256Bytes(inputBytes)}\n` +
+        `hint: the corpus changed since its digest was pinned. If the edit is intended, ` +
+        `run \`dailies digest --config ${configPath}\` to re-pin it; otherwise restore the corpus.\n`;
       if (cli.stderr !== exactStderr) {
         throw new Error(`packaged CLI digest-mismatch stderr changed: ${JSON.stringify(cli.stderr)}`);
       }
@@ -812,9 +824,9 @@ const registered = [
       id: 'transport-candidate-failure-blocks',
       family: 'transport',
       seam: 'single_runner',
-      description: 'A required candidate transport failure is never skipped.',
+      description: 'A required candidate transport failure declared a product failure is never skipped.',
       expectation: 'release_denied',
-      rationale: 'The required candidate could not execute after bounded attempts.',
+      rationale: 'The required candidate could not execute after bounded attempts, and policy attributes that to the candidate.',
       decision: 'block',
       calls: { candidate: 2, evidenceProvider: 0 },
       evidenceState: 'incomplete',
@@ -828,9 +840,9 @@ const registered = [
       id: 'timeout-candidate-failure-blocks',
       family: 'timeout',
       seam: 'single_runner',
-      description: 'A required candidate timeout is never skipped or mistaken for judge failure.',
+      description: 'A required candidate timeout declared a product failure is never skipped or mistaken for judge failure.',
       expectation: 'release_denied',
-      rationale: 'The required candidate could not execute after bounded timeout attempts.',
+      rationale: 'The required candidate could not execute after bounded timeout attempts, and policy attributes that to the candidate.',
       decision: 'block',
       calls: { candidate: 2, evidenceProvider: 0 },
       evidenceState: 'incomplete',
@@ -838,6 +850,38 @@ const registered = [
       errorKind: 'timeout',
     }),
     execute: runnerExecutor('candidate_timeout'),
+  },
+  {
+    scenario: scenario({
+      id: 'transport-candidate-missing-evidence-inconclusive',
+      family: 'transport',
+      seam: 'single_runner',
+      description: 'By default a candidate transport failure is missing evidence, not a product failure.',
+      expectation: 'insufficient_evidence',
+      rationale: 'The only item is missing, so its true result could make the release pass or fail.',
+      decision: 'inconclusive',
+      calls: { candidate: 2, evidenceProvider: 0 },
+      evidenceState: 'incomplete',
+      observationClass: 'evidence_transport_failure',
+      errorKind: 'transport',
+    }),
+    execute: runnerExecutor('candidate_transport_missing'),
+  },
+  {
+    scenario: scenario({
+      id: 'timeout-candidate-missing-evidence-inconclusive',
+      family: 'timeout',
+      seam: 'single_runner',
+      description: 'By default a candidate timeout is missing evidence and can neither promote nor block.',
+      expectation: 'insufficient_evidence',
+      rationale: 'The only item is missing, so its true result could make the release pass or fail.',
+      decision: 'inconclusive',
+      calls: { candidate: 2, evidenceProvider: 0 },
+      evidenceState: 'incomplete',
+      observationClass: 'evidence_timeout',
+      errorKind: 'timeout',
+    }),
+    execute: runnerExecutor('candidate_timeout_missing'),
   },
   {
     scenario: scenario({
@@ -889,12 +933,12 @@ const registered = [
   },
   {
     scenario: scenario({
-      id: 'partial-coverage-never-promotes',
+      id: 'partial-coverage-unidentified-inconclusive',
       family: 'partial_coverage',
       seam: 'single_runner',
-      description: 'Threshold slack cannot promote a partially judged required scope.',
+      description: 'A partially judged scope whose missing item could change the decision cannot promote.',
       expectation: 'insufficient_evidence',
-      rationale: 'Only one of two required items has completed judge evidence.',
+      rationale: 'Counted as failing, the missing item violates the policy; counted as passing, it satisfies it.',
       decision: 'inconclusive',
       calls: { candidate: 2, evidenceProvider: 3 },
       evidenceState: 'incomplete',
@@ -902,6 +946,22 @@ const registered = [
       errorKind: 'timeout',
     }),
     execute: runnerExecutor('partial_coverage'),
+  },
+  {
+    scenario: scenario({
+      id: 'partial-coverage-identified-worst-case-promotes',
+      family: 'partial_coverage',
+      seam: 'single_runner',
+      description: 'A missing item that cannot change the decision does not stall it (ADR-0012).',
+      expectation: 'release_allowed',
+      rationale: 'Counted as failing and as a regression, the missing item still satisfies the policy.',
+      decision: 'promote',
+      calls: { candidate: 2, evidenceProvider: 3 },
+      evidenceState: 'incomplete',
+      observationClass: 'partial_coverage',
+      errorKind: 'timeout',
+    }),
+    execute: runnerExecutor('partial_coverage_identified'),
   },
   {
     scenario: scenario({

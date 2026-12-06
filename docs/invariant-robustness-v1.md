@@ -97,10 +97,10 @@ Batch 6 internal families:
 | Family | Current cell |
 | --- | --- |
 | control | packaged single-format CLI with deterministic passing evidence |
-| timeout | bounded permanent candidate and HTTP-judge timeouts |
-| transport | bounded candidate/judge transport failures and judge HTTP 503 |
+| timeout | bounded permanent candidate and HTTP-judge timeouts; a candidate timeout blocks under `product_failure` and is missing evidence under the default `missing_evidence` (ADR-0012) |
+| transport | bounded candidate/judge transport failures and judge HTTP 503, with the candidate attributed both ways as for timeouts |
 | protocol | malformed successful candidate and judge payloads |
-| partial coverage | threshold slack with required judge incompleteness |
+| partial coverage | missing judge results whose worst case still promotes, and missing results that could change the decision (`inconclusive`) |
 | tamper | input-digest preflight rejection and report decision mutation |
 | mixed trust | the same complete self-report denied and explicitly admitted |
 | scope mismatch | exact input/scope identity mismatch before execution |

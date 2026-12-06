@@ -1,8 +1,10 @@
 # ADR-0006: Third-party eval-platform result intake
 
-Status: **Proposed**
+Status: **Accepted** (option B)
 
-Date: 2026-09-22
+Date: 2026-09-22 (proposed); 2026-12-06 (accepted)
+
+Decision owner: Luka Živković (founder).
 
 ## Context
 
@@ -135,7 +137,57 @@ from gate-5 comparator work.
   supported version must be pinned, and field-level mappings documented from
   the platform's own documentation or captured artifacts, stating which.
 
-## Until accepted
+## Founder decision
 
-No runtime behavior, configuration kind, report field, or example that depends
-on this ADR may be added. The CURRENT on-ramp is option A.
+On 2026-12-06 the founder accepted the recommendation ("for needs your
+decision, go with recommended"): option B, with option C deferred and option
+D a separate future contract. The open questions are settled as follows.
+
+1. **Candidate execution ownership.** An imported run records
+   `candidate.type: imported` and `judge.type: imported`, and the report
+   records `candidateExecution: "producer_asserted"`. Dailies keeps no
+   candidate or judge ledger for work it did not do, and report validation
+   rejects one. Because the platform's own error cannot be attributed to the
+   candidate, a case the platform marked as an error is an `incomplete`
+   judge-stage error: ADR-0005 row 1, `inconclusive`, never a block.
+2. **Scope identity.** The declared scope stays the digest-pinned Dailies
+   JSONL. The result file is pinned by its own digest, and every JSONL `id`
+   maps to exactly one platform case by a configured exact key path. A
+   keyless, duplicated, missing, or extra case stops the run before any
+   decision, with all of them listed. This is stricter than an `inconclusive`
+   report: no report is written over a file that does not describe the
+   declared scope, and the exit status (`2`) is the same.
+3. **Score-to-outcome mapping.** The single format has one criterion, so an
+   import names one outcome: `platform_pass` (the platform's own pass bit,
+   recorded as imported platform policy) or `score_threshold` (a Dailies
+   threshold on one named score). Braintrust records no pass bit and takes
+   only `score_threshold`. Repeated trials share a case key and are refused
+   until an ADR-0004 trial rule exists for imports. Imports are not available
+   in the suite format.
+4. **Relation to decision gate 5.** The adapters are evidence intake. They
+   never run a platform, never compare platforms or candidates, and cannot
+   support a comparative claim. Gate 5 is unchanged.
+
+Implementation notes:
+
+- The configuration and report contracts are not yet published (npm has
+  0.4.0), so the import fields are added to `dailies/single-config/v1` and
+  `dailies/single-report/v1` in place rather than as a new generation, as
+  ADR-0011, ADR-0012, and ADR-0013 did.
+- Each adapter has its own version (`dailies/import-<kind>/v1`) and trust
+  derivation (`promptfoo_results_v1`, `deepeval_test_run_v1`,
+  `braintrust_experiment_v1`). The supported formats are pinned to promptfoo
+  0.127.0 (`results.version` 3), deepeval 4.3.7, and braintrust 4.0.0. Only
+  Promptfoo's file carries a schema version. The other two are checked by
+  shape.
+- The field mappings in [imported-results.md](../imported-results.md) were
+  written from the platforms' published package sources, not from captured
+  runs, and say so. Running the platforms was not possible in the
+  environment where this was built.
+- The `declared` error model (ADR-0011) applies to imports. The `votes`
+  model does not, because Dailies cannot ask the platform again.
+
+Writing the fixtures from those sources caught one mapping error before
+release: promptfoo writes a failed assertion's reason into `error` (with
+`failureReason` `1`), so `error` alone does not mark a platform error. Only
+`failureReason` `2` does.

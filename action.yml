@@ -17,18 +17,26 @@ inputs:
       The dailies npm version to run with npx. Defaults to the version this
       action was published with.
     required: false
-    default: '0.4.0'
+    default: '0.5.0'
   fail-on-inconclusive:
     description: >-
       Fail the step when the decision is inconclusive (exit code 2). Set to
       'false' to emit a warning instead; the decision output still says
-      inconclusive.
+      inconclusive. A configuration or run error that writes no report
+      always fails the step.
     required: false
     default: 'true'
   summary:
     description: Append report.md to the GitHub job summary.
     required: false
     default: 'true'
+  signing-key:
+    description: >-
+      Optional PEM Ed25519 private key, from a secret. When set, the action
+      signs report.json (dailies/decision-signature/v1) and fails the step if
+      it cannot. The key is never passed to the release run or the candidate.
+    required: false
+    default: ''
 
 outputs:
   decision:
@@ -43,6 +51,9 @@ outputs:
   report-md:
     description: Absolute path to report.md, or empty when no report was written.
     value: ${{ steps.run.outputs.report-md }}
+  signature-json:
+    description: Absolute path to report.signature.json, or empty when no signature was written.
+    value: ${{ steps.run.outputs.signature-json }}
 
 runs:
   using: composite
@@ -54,4 +65,5 @@ runs:
         DAILIES_VERSION: ${{ inputs.version }}
         DAILIES_FAIL_ON_INCONCLUSIVE: ${{ inputs.fail-on-inconclusive }}
         DAILIES_SUMMARY: ${{ inputs.summary }}
+        DAILIES_ACTION_SIGNING_KEY: ${{ inputs.signing-key }}
       run: bash "${GITHUB_ACTION_PATH}/scripts/action-run.sh"

@@ -1,0 +1,52 @@
+{
+  "contract": "dailies/single-config/v1",
+  "schemaVersion": 1,
+  "inputs": {
+    "type": "jsonl",
+    "path": "cases.jsonl",
+    "digest": "sha256:c7f4ec5a0221e4048cc05d9d46267ccb066ecc5677d6cfddcb6d9b8032ae59ca"
+  },
+  "scope": {
+    "id": "imported-refund-example",
+    "kind": "regression_corpus",
+    "expectedItems": 6,
+    "collectionProcedure": "Authored refund questions bundled with Dailies to demonstrate result imports.",
+    "population": "The six refund questions in cases.jsonl.",
+    "timeWindow": {
+      "kind": "not_applicable",
+      "reason": "This static regression corpus is not sampled from a time window."
+    }
+  },
+  "candidate": {
+    "type": "imported"
+  },
+  "judge": {
+    "type": "imported",
+    "kind": "promptfoo-results",
+    "path": "promptfoo-results.json",
+    "digest": "sha256:95574bcc84b633a3154da8456c33d137a5291c0d7ea4f3435e61f0b81c381f24",
+    "caseKey": "vars.id",
+    "select": {
+      "provider": "candidate",
+      "prompt": "support-answer"
+    },
+    "outcome": {
+      "kind": "platform_pass"
+    }
+  },
+  "thresholds": {
+    "minPassRate": 0.75,
+    "maxRegressions": 1
+  },
+  "trustPolicy": {
+    "admissibleClasses": [
+      "self_reported"
+    ],
+    "selfReportedOverride": {
+      "reason": "Example only: the bundled result file was authored by hand to show the import path."
+    }
+  },
+  "output": {
+    "dir": "dailies-out/promptfoo"
+  }
+}

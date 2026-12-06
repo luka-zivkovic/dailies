@@ -595,7 +595,7 @@ function verifySuiteReport(report: SuiteReport): void {
 export const suiteReportSchema = z.unknown().transform((raw, ctx): SuiteReport => {
   const parsed = suiteReportShapeSchema.safeParse(raw);
   if (!parsed.success) {
-    for (const issue of parsed.error.issues) ctx.addIssue(issue);
+    for (const issue of parsed.error.issues) ctx.addIssue({ ...issue });
     return z.NEVER;
   }
   try {
@@ -764,7 +764,11 @@ export function renderSuiteMarkdown(report: SuiteReport): string {
       `### ${criterion.criterionId}`,
       '',
       `- Criterion version: ${criterion.criterionVersionId}`,
-      ...(candidate === undefined ? [] : [
+      ...(candidate === undefined ? [] : candidate.evidence.state !== 'complete' ? [
+        // Incomplete evidence is not a measurement of the candidate: show the cause, not 0%.
+        `- Candidate evidence: **${candidate.evidence.state}** (${candidate.totals.evaluated}/${candidate.totals.total} items evaluated); not a pass rate`,
+        `- Evidence error: ${candidate.evidence.error ?? 'unavailable'}`,
+      ] : [
         `- Candidate pass rate: ${(candidate.totals.passRate * 100).toFixed(1)}% (${candidate.totals.passed}/${candidate.totals.total}); regressions: ${candidate.totals.regressions}`,
         ...(candidate.totals.abstained === 0 ? [] : [
           `- Abstained (counted as not passing): ${candidate.totals.abstained}`,

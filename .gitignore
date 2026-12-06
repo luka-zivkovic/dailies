@@ -4,3 +4,5 @@ dist
 shadow-out/
 dailies-out/
 .DS_Store
+fixtures/labeled-replay/.record-*.state.json
+fixtures/labeled-replay/*.tmp

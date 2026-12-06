@@ -1,0 +1,6 @@
+{"id":"refund-001","input":"Can I return a sale item after 30 days?","baseline_label":"pass"}
+{"id":"refund-002","input":"My order arrived damaged. What should I do?","baseline_label":"pass"}
+{"id":"refund-003","input":"Do you refund the shipping cost?","baseline_label":"fail"}
+{"id":"refund-004","input":"How long does a refund take to arrive?","baseline_label":"pass"}
+{"id":"refund-005","input":"Can I exchange an item instead of getting a refund?","baseline_label":"pass"}
+{"id":"refund-006","input":"I lost my receipt. Can I still return the item?","baseline_label":"fail"}

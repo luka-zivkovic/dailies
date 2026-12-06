@@ -47,10 +47,12 @@ and follow it to set up and run a Dailies release gate in this project.`
 | --- | --- |
 | `promote` | The candidate satisfied the declared policy on the declared evidence scope. |
 | `block` | Complete, admissible evidence shows that the candidate violates policy. |
-| `inconclusive` | Required evidence is missing, failed, or cannot be verified. |
+| `inconclusive` | The evidence cannot settle the decision: it is missing where it matters, failed, or cannot be verified. |
 
 A failed evidence channel produces `inconclusive`. Missing evidence stays
-visible, with the exact precedence documented under [Decision safety](#decision-safety).
+visible, and decides only when no outcome of the missing items could change
+the decision. The exact precedence is documented under
+[Decision safety](#decision-safety).
 
 Dailies runs locally and does not sit on the serving path. It contacts only the
 candidate, judge, or Rubrist endpoints that you explicitly configure.
@@ -72,6 +74,7 @@ evaluator and writes its reports to `dailies-out/`:
 
 ```text
 decision: promote | pass rate 100.0% (3/3), regressions 0, evaluated 3/3, errored 0
+reason: complete, admissible evidence satisfies the policy: pass rate 100.0% (minimum 100.0%), 0 regressions (maximum 0).
 report: .../dailies-out/report.json
 report: .../dailies-out/report.md
 ```
@@ -114,6 +117,16 @@ node dist/cli.js --config fixtures/examples/suite/dailies.config.json
 node dist/cli.js --config fixtures/examples/suite-calibrated/dailies.config.json
 ```
 
+The npm package ships the same examples and stub, so you can run them
+without cloning. Copy them out first, because each run writes its report next
+to its config:
+
+```sh
+cp -r node_modules/dailies/fixtures/examples dailies-examples
+node node_modules/dailies/scripts/mock-rubrist.mjs --manifest dailies-examples/suite/suite-manifest.json &
+npx dailies --config dailies-examples/suite/dailies.config.json
+```
+
 A `promote` from these examples demonstrates the report format only; the
 stub is not an evaluator.
 
@@ -133,6 +146,8 @@ The command exits with:
 | `dailies init [directory]` | Create a runnable, digest-pinned single-format starter without overwriting existing files. | `0` created, `2` refused or failed |
 | `dailies digest --config <path>` | Recompute the JSONL input digest and line count and update `inputs.digest` and `scope.expectedItems` in place (single and suite configurations). | `0` updated or already current, `2` error |
 | `dailies digest --config <path> --check` | Report whether the config matches the input artifact without writing. | `0` match, `1` mismatch, `2` error |
+| `dailies sign --report <path> [--key <pem>]` | Sign the exact bytes of `report.json` with an Ed25519 key (or `DAILIES_SIGNING_KEY`), writing `report.signature.json`. | `0` signed, `2` invalid report or key |
+| `dailies verify --report <path> --public-key <pem...>` | Check a report against its signature and the public keys you trust. | `0` verified, `1` not verified, `2` error |
 
 Paths inside a config resolve relative to the config file. `dailies digest`
 changes only the two identity keys and preserves the file's key order and
@@ -146,7 +161,9 @@ hand-written shell. The action runs `npx --yes dailies@<version> --config
 `block` fails the job, and `inconclusive` fails the job by default. Setting
 `fail-on-inconclusive: false` turns it into a `::warning::` line while the
 `decision` output still says `inconclusive`; it is never mapped to success
-silently. Node.js 20 or newer must already be on the runner.
+silently. A configuration or run error that writes no report always fails
+the step, whatever `fail-on-inconclusive` says. Node.js 20 or newer must
+already be on the runner.
 
 ```yaml
 name: release-gate
@@ -161,14 +178,15 @@ jobs:
         with:
           node-version: 20
       - name: Verify the corpus digest before running
-        run: npx --yes dailies@0.4.0 digest --config dailies.config.json --check
+        run: npx --yes dailies@0.5.0 digest --config dailies.config.json --check
       - id: dailies
         uses: luka-zivkovic/dailies@main
         with:
           config: dailies.config.json
-          # version: 0.4.0                # dailies npm version (default: the action's release)
+          # version: 0.5.0                # dailies npm version (default: the action's release)
           # fail-on-inconclusive: 'true'  # 'false' warns instead of failing
           # summary: 'true'               # append report.md to the job summary
+          # signing-key: ${{ secrets.DAILIES_SIGNING_KEY }}  # sign report.json
       - if: always()
         run: echo "decision=${{ steps.dailies.outputs.decision }} exit=${{ steps.dailies.outputs.exit-code }}"
 ```
@@ -177,12 +195,13 @@ jobs:
 | --- | --- | --- |
 | `config` | required | Path to the Dailies configuration, relative to the workspace. |
 | `version` | current release | `dailies` npm version passed to `npx`. |
-| `fail-on-inconclusive` | `true` | Fail the step on exit code `2`; `false` emits a warning instead. |
+| `fail-on-inconclusive` | `true` | Fail the step on an `inconclusive` report; `false` emits a warning instead. A configuration or run error without a report always fails. |
 | `summary` | `true` | Append `report.md` to `$GITHUB_STEP_SUMMARY`. |
+| `signing-key` | empty | PEM Ed25519 private key from a secret. When set, the action signs `report.json` and fails the step if it cannot. The release run and the candidate never see the key. |
 
 Outputs: `decision` (`promote`, `block`, or `inconclusive`), `exit-code`, and
-the absolute `report-json` and `report-md` paths (empty when no report was
-written). Pin the action to a tag or commit rather than `@main` for
+the absolute `report-json`, `report-md`, and `signature-json` paths (empty
+when not written). Pin the action to a tag or commit rather than `@main` for
 reproducible gates. The step logic lives in
 [`scripts/action-run.sh`](scripts/action-run.sh) and is covered by the test
 suite.
@@ -258,32 +277,55 @@ See the [bundled configuration](fixtures/dailies.config.json) and
 | --- | --- | --- |
 | Built-in exact match | `deterministic` | Reproducible baseline comparisons without an external judge. |
 | Verified Rubrist receipt | `verified` | Governed evaluator evidence with pinned identity, coverage, and digests. |
-| Generic HTTP judge | `self_reported` | Migration and custom integrations without a verifiable evidence envelope. |
+| Generic HTTP judge | `self_reported` | Migration and custom integrations without a verifiable evidence envelope. Wire format: [docs/http-contracts.md](docs/http-contracts.md). |
+| Imported Promptfoo, DeepEval, or Braintrust results | `self_reported` | Gating on a result file your eval platform already wrote. See [docs/imported-results.md](docs/imported-results.md). |
 
 Verified and deterministic evidence are admissible by default. A generic HTTP
-judge cannot independently promote a release unless the customer policy
-records an explicit self-reported-evidence override and reason. The override
+judge or an imported result file cannot independently promote a release unless
+the customer policy records an explicit self-reported-evidence override and
+reason. The override
 admits the evidence; it does not upgrade its trust class.
 
 ## Bring your own eval platform
 
-If you already run Promptfoo, DeepEval, or Braintrust, Dailies can gate on
-those results today only through the generic HTTP judge: a small service you
-own calls your platform for each item and returns its pass/fail. That evidence
-is `self_reported`, so it needs the explicit override described above.
+If you already run Promptfoo, DeepEval, or Braintrust, Dailies can gate a
+release on the result file that platform already wrote (ADR-0006). Set
+`candidate.type` and `judge.type` to `imported`, name the file and its digest,
+and give the field that holds each case's JSONL `id`:
 
-Native result-file adapters are **proposed, not implemented**.
-[ADR-0006](docs/decisions/0006-third-party-eval-result-intake.md) records the
-open questions. Imported results would stay `self_reported`, even if Dailies
-ran the platform itself and pinned the output file's digest. A file digest
-proves which bytes Dailies read. It does not verify the platform's results.
+```json
+"candidate": { "type": "imported" },
+"judge": {
+  "type": "imported",
+  "kind": "promptfoo-results",
+  "path": "promptfoo-results.json",
+  "digest": "sha256:...",
+  "caseKey": "vars.id",
+  "outcome": { "kind": "platform_pass" }
+}
+```
+
+Dailies maps every case onto the declared corpus one to one and refuses the
+file if any case is missing, extra, duplicated, or keyless. A case the
+platform marked as an error makes the run `inconclusive`. Imported results
+stay `self_reported`. A file digest proves which bytes Dailies read; it does
+not verify the platform's results. So an import needs the override described
+above. `dailies digest` re-pins the file's digest after a new platform run.
+
+The [imported results reference](docs/imported-results.md) documents each
+platform's supported version and field mapping. The mappings were written
+from each platform's published package sources, not from captured runs, so
+check your own file against them first. [`fixtures/examples/imported/`](fixtures/examples/imported/)
+has a runnable example for each platform. Without a result file, the
+[HTTP judge contract](docs/http-contracts.md#http-judge) still works: a small
+service you own calls your platform for each item.
 
 ## Formats
 
 Dailies has two formats. Each configuration and report names its format in a
 `contract` field, which the CLI and report inspection dispatch on (ADR-0010):
 
-- **Single** (`dailies/single-config/v1`, `dailies/single-report/v1`): one declared scope with exact-match, HTTP, or Rubrist evidence.
+- **Single** (`dailies/single-config/v1`, `dailies/single-report/v1`): one declared scope with exact-match, HTTP, Rubrist, or imported eval-platform evidence.
 - **Suite** (`dailies/suite-config/v1`, `dailies/suite-report/v1`): a pinned, policy-free Rubrist suite under a customer release policy (`dailies/release-policy/v1`), with separate evidence and policy for each criterion and, optionally, exact local calibration artifacts evaluated per trial without silently pooling variance.
 
 The detailed contracts live in the [single format](docs/single-format.md) and
@@ -307,12 +349,25 @@ This behavior is defined in
 authored invariant suite. The suite is a correctness gate, not a competitor
 benchmark or a product-superiority claim.
 
+In the single format, an endpoint that is still unavailable after its last
+retry (a timeout, a transport failure, HTTP 429, or HTTP 5xx) leaves its item
+missing rather than failed ([ADR-0012](docs/decisions/0012-availability-versus-integrity-failures.md)).
+The decision rule [`dailies/error-bounds/v1`](docs/error-bounds-v1.md)
+promotes only if the policy holds in the worst case and blocks only if it
+fails in the best case, counting missing items both ways and, when you
+declare one, the judge's error model: declared error rates or repeated judge
+votes ([ADR-0011](docs/decisions/0011-statistical-decision-sufficiency.md)).
+Anything else is `inconclusive`, with a work order naming what would settle
+it. The [seeded decision-correctness gate](docs/decision-correctness-v1.md)
+publishes how often each model is wrong against known truth.
+
 ## Data and security
 
 - Candidate commands run on the machine invoking Dailies.
 - Candidate, judge, and Rubrist HTTP requests go only to configured endpoints.
 - Authentication header **names**, but not their values, may appear in execution identity records.
 - Reports contain evaluation inputs, candidate outputs, labels, and reasons. Treat report artifacts as potentially sensitive data.
+- Report validation proves a report is consistent, not who wrote it. Sign reports with `dailies sign` and check them with `dailies verify` against keys you trust ([ADR-0013](docs/decisions/0013-signed-decision-records.md)); Dailies never passes `DAILIES_SIGNING_KEY` to candidate commands. A signature authenticates the decision record, not the evidence inside it.
 - Dailies is not an inference proxy and does not require production traffic to pass through it.
 
 Please report vulnerabilities using the process in [SECURITY.md](SECURITY.md).

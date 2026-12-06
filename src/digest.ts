@@ -17,7 +17,12 @@ export interface DigestSyncResult {
   inputsPath: string;
   digest: { declared: string | undefined; observed: string };
   expectedItems: { declared: number | undefined; observed: number };
-  /** True when both declared values already equal the observed values. */
+  /**
+   * Present only for a single-format config whose judge imports another
+   * platform's result file (ADR-0006): that file's pinned `judge.digest`.
+   */
+  importedResults?: { path: string; digest: { declared: string | undefined; observed: string } };
+  /** True when every declared value already equals its observed value. */
   matches: boolean;
   /** True when the config file was rewritten. */
   written: boolean;
@@ -79,7 +84,8 @@ function reserialize(config: Record<string, unknown>, originalText: string): str
 /**
  * Recompute the configured JSONL artifact digest and line count and, unless
  * `check` is set, rewrite `inputs.digest` and `scope.expectedItems` in the
- * config file without touching any other key.
+ * config file without touching any other key. A single-format config with an
+ * imported judge also has its result file's `judge.digest` re-pinned.
  */
 export async function syncInputDigest(
   configPath: string,
@@ -129,7 +135,26 @@ export async function syncInputDigest(
   const declaredItems = typeof scope.expectedItems === 'number' ? scope.expectedItems : undefined;
   const digestMatches = declaredDigest === observedDigest;
   const itemsMatch = declaredItems === observedItems;
-  const matches = digestMatches && itemsMatch;
+
+  // An imported judge pins its result file the same way the corpus is pinned.
+  const judge = raw.judge;
+  let importedResults: DigestSyncResult['importedResults'];
+  if (isRecord(judge) && judge.type === 'imported') {
+    if (typeof judge.path !== 'string' || judge.path.length === 0) {
+      throw new Error('imported judge must declare a non-empty "path"');
+    }
+    const resultsPath = isAbsolute(judge.path) ? judge.path : resolve(dirname(absConfigPath), judge.path);
+    importedResults = {
+      path: resultsPath,
+      digest: {
+        declared: typeof judge.digest === 'string' ? judge.digest : undefined,
+        observed: inputArtifactDigest(await readFile(resultsPath)),
+      },
+    };
+  }
+  const importedMatches = importedResults === undefined ||
+    importedResults.digest.declared === importedResults.digest.observed;
+  const matches = digestMatches && itemsMatch && importedMatches;
 
   const result: DigestSyncResult = {
     configPath: absConfigPath,
@@ -137,6 +162,7 @@ export async function syncInputDigest(
     inputsPath,
     digest: { declared: declaredDigest, observed: observedDigest },
     expectedItems: { declared: declaredItems, observed: observedItems },
+    ...(importedResults === undefined ? {} : { importedResults }),
     matches,
     written: false,
   };
@@ -154,8 +180,17 @@ export async function syncInputDigest(
       ? undefined
       : replaceUniqueToken(nextText, 'expectedItems', String(declaredItems), String(observedItems));
   }
+  if (nextText !== undefined && importedResults !== undefined && !importedMatches) {
+    const declared = importedResults.digest.declared;
+    nextText = declared === undefined
+      ? undefined
+      : replaceUniqueToken(nextText, 'digest', JSON.stringify(declared), JSON.stringify(importedResults.digest.observed));
+  }
   inputs.digest = observedDigest;
   scope.expectedItems = observedItems;
+  if (importedResults !== undefined && isRecord(judge)) {
+    judge.digest = importedResults.digest.observed;
+  }
   if (nextText !== undefined) {
     // Verify the textual patch produced exactly the intended object; otherwise reserialize.
     let patched: unknown;
@@ -183,6 +218,11 @@ export function formatDigestSyncResult(result: DigestSyncResult, check: boolean)
       `[${state(result.digest.declared === result.digest.observed)}]`,
     `expectedItems: ${result.expectedItems.declared ?? '(missing)'} -> ${result.expectedItems.observed} ` +
       `[${state(result.expectedItems.declared === result.expectedItems.observed)}]`,
+    ...(result.importedResults === undefined ? [] : [
+      `imported results: ${result.importedResults.path}`,
+      `judge.digest: ${result.importedResults.digest.declared ?? '(missing)'} -> ${result.importedResults.digest.observed} ` +
+        `[${state(result.importedResults.digest.declared === result.importedResults.digest.observed)}]`,
+    ]),
     result.matches
       ? 'config already matches the input artifact; nothing written'
       : check
