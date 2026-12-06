@@ -146,7 +146,9 @@ hand-written shell. The action runs `npx --yes dailies@<version> --config
 `block` fails the job, and `inconclusive` fails the job by default. Setting
 `fail-on-inconclusive: false` turns it into a `::warning::` line while the
 `decision` output still says `inconclusive`; it is never mapped to success
-silently. Node.js 20 or newer must already be on the runner.
+silently. A configuration or run error that writes no report always fails
+the step, whatever `fail-on-inconclusive` says. Node.js 20 or newer must
+already be on the runner.
 
 ```yaml
 name: release-gate
@@ -177,7 +179,7 @@ jobs:
 | --- | --- | --- |
 | `config` | required | Path to the Dailies configuration, relative to the workspace. |
 | `version` | current release | `dailies` npm version passed to `npx`. |
-| `fail-on-inconclusive` | `true` | Fail the step on exit code `2`; `false` emits a warning instead. |
+| `fail-on-inconclusive` | `true` | Fail the step on an `inconclusive` report; `false` emits a warning instead. A configuration or run error without a report always fails. |
 | `summary` | `true` | Append `report.md` to `$GITHUB_STEP_SUMMARY`. |
 
 Outputs: `decision` (`promote`, `block`, or `inconclusive`), `exit-code`, and

@@ -12,6 +12,9 @@
 #   0 -> promote      step succeeds (only if report.json also says promote)
 #   1 -> block        step fails
 #   2 -> inconclusive step fails, or warns when DAILIES_FAIL_ON_INCONCLUSIVE=false
+#                     and a fresh report.json records 'inconclusive'. The CLI also
+#                     exits 2 on configuration and run errors, which write no
+#                     report; those always fail the step.
 #   other             step fails with that code
 set -euo pipefail
 
@@ -92,6 +95,7 @@ fresh() {
 }
 
 decision=""
+decision_from_report=false
 if fresh "$report_json" "$before_json"; then
   decision="$(node -e '
     const { readFileSync } = require("node:fs");
@@ -101,6 +105,7 @@ if fresh "$report_json" "$before_json"; then
       if (["promote", "block", "inconclusive"].includes(decision)) process.stdout.write(decision);
     } catch {}
   ' "$report_json")"
+  [ -z "$decision" ] || decision_from_report=true
 else
   report_json=""
 fi
@@ -142,6 +147,12 @@ case "$code" in
     fail "Dailies blocked the release: complete, admissible evidence shows a policy violation" 1
     ;;
   2)
+    if [ "$decision_from_report" != true ]; then
+      fail "Dailies exited 2 without writing a report: the configuration or run failed before a decision was made. This is never downgraded to a warning, even when fail-on-inconclusive is false" 2
+    fi
+    if [ "$decision" != inconclusive ]; then
+      fail "dailies exited 2 but report.json records '$decision'; refusing to downgrade the disagreement to a warning" 2
+    fi
     if [ "$fail_on_inconclusive" = true ]; then
       fail "Dailies was inconclusive: required evidence is missing, failed, or not trusted; this is not a pass" 2
     fi

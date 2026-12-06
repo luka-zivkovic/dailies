@@ -22,7 +22,8 @@ inputs:
     description: >-
       Fail the step when the decision is inconclusive (exit code 2). Set to
       'false' to emit a warning instead; the decision output still says
-      inconclusive.
+      inconclusive. A configuration or run error that writes no report
+      always fails the step.
     required: false
     default: 'true'
   summary:

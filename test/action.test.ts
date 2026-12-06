@@ -195,6 +195,27 @@ describe('scripts/action-run.sh', () => {
     expect(result.summary).toBe('');
   });
 
+  it('fails a run error without a report even when fail-on-inconclusive is false', async () => {
+    const result = await runStep({ exit: 2 }, { DAILIES_FAIL_ON_INCONCLUSIVE: 'false' });
+    expect(result.code).toBe(2);
+    expect(result.outputs).toMatchObject({ decision: 'inconclusive', 'exit-code': '2', 'report-json': '' });
+    expect(result.stdout).toContain('::error::Dailies exited 2 without writing a report');
+    expect(result.stdout).not.toContain('::warning::');
+  });
+
+  it('does not downgrade a stale report to a warning when fail-on-inconclusive is false', async () => {
+    const result = await runStep({ exit: 2 }, { DAILIES_FAIL_ON_INCONCLUSIVE: 'false' }, { staleReport: true });
+    expect(result.code).toBe(2);
+    expect(result.stdout).toContain('::error::Dailies exited 2 without writing a report');
+  });
+
+  it('fails when exit 2 disagrees with the report decision, even when fail-on-inconclusive is false', async () => {
+    const result = await runStep({ exit: 2, decision: 'promote' }, { DAILIES_FAIL_ON_INCONCLUSIVE: 'false' });
+    expect(result.code).toBe(2);
+    expect(result.stdout).toContain("report.json records 'promote'");
+    expect(result.stdout).not.toContain('::warning::');
+  });
+
   it('ignores a stale report from an earlier run', async () => {
     const result = await runStep({ exit: 2 }, {}, { staleReport: true });
     expect(result.code).toBe(2);

@@ -5,6 +5,11 @@ versioning while the public API remains pre-1.0.
 
 ## Unreleased
 
+- The GitHub Action no longer lets a configuration or run error pass CI as a
+  warning. The CLI exits 2 both for an inconclusive decision and for an error
+  that writes no report; with `fail-on-inconclusive: false` the action now
+  warns only when a fresh `report.json` records `inconclusive`, and fails the
+  step when no report was written or the report disagrees with exit code 2.
 - Give the public API unversioned names (ADR-0010). The suite takes the plain
   names, and the candidate assessment's say so:
   - suite: `parseSuiteConfig`, `suiteConfigSchema`, `SuiteConfig`,
