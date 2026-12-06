@@ -23,6 +23,7 @@ import {
   type SingleReport,
 } from './report.js';
 import {
+  DEFAULT_MAX_ATTEMPTS,
   RetryFailure,
   runWithRetry,
   type AttemptRecord,
@@ -48,8 +49,9 @@ async function executeCandidate(config: SingleConfig, item: InputItem): Promise<
   };
 
   try {
-    const result = await runWithRetry(() =>
-      runCandidate(config.candidate, item.input, config.timeoutMs),
+    const result = await runWithRetry(
+      () => runCandidate(config.candidate, item.input, config.timeoutMs),
+      { maxAttempts: config.retry?.maxAttempts ?? DEFAULT_MAX_ATTEMPTS },
     );
     return {
       success: {
@@ -91,8 +93,9 @@ async function executeCandidate(config: SingleConfig, item: InputItem): Promise<
 async function judgeCandidate(config: SingleConfig, execution: CandidateSuccess): Promise<ItemResult> {
   const { item, base, candidateOutput } = execution;
   try {
-    const result = await runWithRetry(() =>
-      judgeItem(config.judge, item.input, candidateOutput, item.baseline_output, config.timeoutMs),
+    const result = await runWithRetry(
+      () => judgeItem(config.judge, item.input, candidateOutput, item.baseline_output, config.timeoutMs),
+      { maxAttempts: config.retry?.maxAttempts ?? DEFAULT_MAX_ATTEMPTS },
     );
     const judge = result.value;
     const outcome = judge.pass ? 'pass' : 'fail';

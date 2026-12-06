@@ -40,6 +40,8 @@ describe('end-to-end with mock HTTP candidate and judge', () => {
   let judgeUrl: string;
   /** Ids that should fail on their first candidate request (to exercise retry). */
   const flakyOnce = new Set<string>();
+  /** Inputs rate-limited (HTTP 429, Retry-After: 0) for this many more requests. */
+  const rateLimited = new Map<string, number>();
   /** Inputs whose judge request should hang until the client timeout aborts it. */
   const hangingJudgeInputs = new Set<string>();
   /** Inputs whose judge response should violate the gate contract. */
@@ -53,6 +55,12 @@ describe('end-to-end with mock HTTP candidate and judge', () => {
       if (flakyOnce.has(body.prompt)) {
         flakyOnce.delete(body.prompt);
         res.writeHead(500).end('transient');
+        return;
+      }
+      const limited = rateLimited.get(body.prompt) ?? 0;
+      if (limited > 0) {
+        rateLimited.set(body.prompt, limited - 1);
+        res.writeHead(429, { 'retry-after': '0' }).end('slow down');
         return;
       }
       res
@@ -117,6 +125,23 @@ describe('end-to-end with mock HTTP candidate and judge', () => {
       ...overrides,
     };
   }
+
+  it('retries a rate-limited candidate up to retry.maxAttempts and records every attempt', async () => {
+    const inputsPath = await writeInputs([{ id: 'limited', input: 'rate limited', baseline_output: 'RATE LIMITED' }]);
+
+    rateLimited.set('rate limited', 3);
+    const byDefault = await runShadow(makeConfig(inputsPath));
+    expect(byDefault.decision).toBe('block');
+    expect(byDefault.items[0]?.attempts.candidate).toHaveLength(2);
+    expect(byDefault.items[0]?.attempts.candidate?.[0]).toMatchObject({ httpStatus: 429, retryable: true, delayBeforeNextMs: 0 });
+
+    rateLimited.set('rate limited', 3);
+    const configured = await runShadow(makeConfig(inputsPath, { retry: { maxAttempts: 4 } }));
+    expect(configured.decision).toBe('promote');
+    expect(configured.items[0]?.attempts.candidate?.map((attempt) => attempt.outcome))
+      .toEqual(['error', 'error', 'error', 'success']);
+    rateLimited.clear();
+  });
 
   it('runs candidate + judge over all inputs and promotes when everything passes', async () => {
     const inputsPath = await writeInputs([

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { declaredContract, SINGLE_CONFIG_CONTRACT } from './contracts.js';
+import { MAX_RETRY_ATTEMPTS } from './retry.js';
 
 /** Default per-call timeout for candidate/judge invocations, in milliseconds. */
 export const DEFAULT_TIMEOUT_MS = 60_000;
@@ -166,6 +167,16 @@ export const singleConfigSchema = z.object({
    * run inconclusive.
    */
   timeoutMs: z.number().int().min(1).default(DEFAULT_TIMEOUT_MS),
+  /**
+   * Attempts per candidate call and per judge call, including the first.
+   * Only timeouts, transport failures, HTTP 429, and HTTP 5xx are retried,
+   * waiting for the endpoint's Retry-After when it sends one (at most 5 s).
+   * Every attempt is recorded in the report's attempt ledger. Omitted, each
+   * call gets DEFAULT_MAX_ATTEMPTS.
+   */
+  retry: z.object({
+    maxAttempts: z.number().int().min(1).max(MAX_RETRY_ATTEMPTS),
+  }).strict().optional(),
   output: z.object({
     dir: z.string().min(1),
   }).strict(),

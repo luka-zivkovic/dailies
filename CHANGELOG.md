@@ -5,6 +5,11 @@ versioning while the public API remains pre-1.0.
 
 ## Unreleased
 
+- The single format takes an optional `retry.maxAttempts` (1 to 5; default
+  2, unchanged) for candidate and judge calls. Only timeouts, transport
+  failures, HTTP 429, and HTTP 5xx are retried, honoring `Retry-After` up to
+  5 s. A rate-limited candidate endpoint no longer has to block a release
+  that more attempts would have completed.
 - A single-format run now says which rule decided it. The CLI prints a
   `reason:` line and `report.md` a "Decided by" line naming the ADR-0005
   precedence row or the failed thresholds, with the counts that triggered it

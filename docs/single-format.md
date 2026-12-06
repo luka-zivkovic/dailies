@@ -36,6 +36,18 @@ override with a non-empty reason; an override without that class is also
 invalid.
 `production_sample` always requires a bounded, ordered time range.
 
+`timeoutMs` (default 60000) bounds every candidate and judge call. The
+optional `retry.maxAttempts` (1 to 5, default 2) is the number of attempts
+per candidate call and per judge call, including the first. Only timeouts,
+transport failures, HTTP 429, and HTTP 5xx are retried; a non-zero command
+exit, an HTTP 4xx other than 429, and a malformed response are not. Between
+attempts Dailies waits for the endpoint's `Retry-After` when it sends one,
+and otherwise backs off exponentially from 100 ms; either wait is capped at
+5 s. Each item's attempt ledger records every attempt. A candidate call that
+still fails after its last attempt is a candidate execution failure, which
+blocks under ADR-0005; raise `retry.maxAttempts` for rate-limited candidate
+endpoints rather than lowering thresholds.
+
 ## Derived trust contract
 
 Trust is derived from the integration path and cannot be supplied by a judge:
